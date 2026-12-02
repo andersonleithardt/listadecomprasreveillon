@@ -376,10 +376,12 @@
     const OWNER_USER = "Sidney";
     const SHARED_PERMANENT_SESSION_ID = "REVEILLON_UNICA_V5";
     const EDIT_SECRET_CODE = ["x", "i", "n", "g", "l", "i", "n", "g"].join("");
-    // Endpoints remotos públicos reais com suporte a criação/leitura/atualização JSON
+    // Endpoints remotos fixos e permanentes (sem expiração de 12h)
+    const FIXED_CLOUD_KEY_PRIMARY = "reveillon_anderson_leithardt_lista_v6_primary";
+    const FIXED_CLOUD_KEY_SECONDARY = "reveillon_anderson_leithardt_lista_v6_backup";
+    const KEYVALUE_API_BASE = "https://keyvalue.immanuel.co/api/KeyVal";
     const JSONBLOB_API_BASE = "https://jsonblob.com/api/jsonBlob";
     const FALLBACK_STORE_BASE = "https://api.restful-api.dev/objects";
-    const PUBLIC_POINTER_SYNC_URL = "https://ntfy.sh/reveillon_lista_compras_pointer_v5";
     const INITIAL_SHOPPING_ITEMS = [
       { name: "Açúcar", unit: "kg", qty: 1 },
       { name: "Água", unit: "fardinho", qty: 2 },
@@ -793,6 +795,62 @@
       };
     }
 
+    function hasRealActivity(payload) {
+      if (!payload || !Array.isArray(payload.items)) return false;
+      if (Array.isArray(payload.boughtHistory) && payload.boughtHistory.length > 0) return true;
+      if (Array.isArray(payload.reservations) && payload.reservations.length > 0) return true;
+      return payload.items.some((it) => it.isCustom || Number(it.unitPrice) > 0 || Number(it.remainingQty) < Number(it.neededQty));
+    }
+
+    function saveStateToUrlHash(normalized) {
+      try {
+        const compact = {
+          u: normalized.updatedAt,
+          b: (normalized.boughtHistory || []).map((x) => [x.id, x.itemId, x.itemName, x.unit, x.qty, x.unitPrice, x.buyerName, x.boughtAt]),
+          p: (normalized.items || []).filter((x) => Number(x.unitPrice) > 0).map((x) => [x.id, x.unitPrice]),
+          c: (normalized.items || []).filter((x) => x.isCustom).map((x) => [x.id, x.name, x.unit, x.neededQty, x.remainingQty, x.unitPrice])
+        };
+        if (compact.b.length > 0 || compact.p.length > 0 || compact.c.length > 0) {
+          const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+          if (encoded.length < 12000 && window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", "#dados=" + encoded);
+          }
+        }
+      } catch (_) {}
+    }
+
+    function loadStateFromUrlHash(sessionId = state.sessionId) {
+      try {
+        const hash = window.location.hash || "";
+        if (!hash.startsWith("#dados=")) return null;
+        const encoded = hash.slice("#dados=".length);
+        const compact = JSON.parse(decodeURIComponent(escape(atob(encoded))));
+        const base = buildDefaultSessionPayload(sessionId);
+        if (Array.isArray(compact.c)) {
+          compact.c.forEach(([id, name, unit, neededQty, remainingQty, unitPrice]) => {
+            if (!base.items.some((it) => it.id === id)) {
+              base.items.push({ id, name, unit, neededQty, remainingQty, unitPrice: unitPrice || 0, isCustom: true, updatedAt: compact.u || Date.now() });
+            }
+          });
+        }
+        if (Array.isArray(compact.p)) {
+          compact.p.forEach(([id, unitPrice]) => {
+            const it = base.items.find((x) => x.id === id);
+            if (it) it.unitPrice = unitPrice;
+          });
+        }
+        if (Array.isArray(compact.b)) {
+          base.boughtHistory = compact.b.map(([id, itemId, itemName, unit, qty, unitPrice, buyerName, boughtAt]) => ({
+            id, itemId, itemName, unit, qty, unitPrice, buyerName, boughtAt
+          }));
+        }
+        base.updatedAt = compact.u || Date.now();
+        return mergeSessionPayloads(base, base);
+      } catch (_) {
+        return null;
+      }
+    }
+
     function getCloudPointers() {
       let blobId = state.cloudBlobId || safeStorageGet("reveillon_cloud_blob_id");
       let fallbackId = state.cloudFallbackObjectId || safeStorageGet("reveillon_cloud_fallback_id");
@@ -825,55 +883,29 @@
           fallbackId: state.cloudFallbackObjectId
         });
       } catch (_) {}
-
-      // Publica o ponteiro curto para que qualquer recarregamento ou dispositivo encontre o mesmo blob
-      if (blobId || fallbackId) {
-        try {
-          fetch(PUBLIC_POINTER_SYNC_URL, {
-            method: "POST",
-            body: JSON.stringify({
-              sessionId: state.sessionId,
-              blobId: state.cloudBlobId,
-              fallbackId: state.cloudFallbackObjectId,
-              ts: Date.now()
-            }),
-            keepalive: true
-          }).catch(() => {});
-        } catch (_) {}
-      }
-    }
-
-    async function discoverRemotePointersIfMissing() {
-      const current = getCloudPointers();
-      if (current.blobId || current.fallbackId) return current;
-      try {
-        const res = await fetch(`${PUBLIC_POINTER_SYNC_URL}/json?poll=1&since=all`, {
-          cache: "no-store"
-        });
-        if (!res.ok) return current;
-        const text = await res.text();
-        const lines = text.trim().split("\n").filter(Boolean);
-        for (let i = lines.length - 1; i >= 0; i--) {
-          try {
-            const msg = JSON.parse(lines[i]);
-            if (msg.event === "message" && msg.message) {
-              const ptr = JSON.parse(msg.message);
-              if (ptr && ptr.sessionId === state.sessionId && (ptr.blobId || ptr.fallbackId)) {
-                saveCloudPointers(ptr.blobId || null, ptr.fallbackId || null);
-                return getCloudPointers();
-              }
-            }
-          } catch (_) {}
-        }
-      } catch (_) {}
-      return current;
     }
 
     function normalizeRemotePayload(raw, sessionId = state.sessionId) {
-      if (!raw || typeof raw !== "object") return null;
-      const source = raw.data && Array.isArray(raw.data.items)
-        ? raw.data
-        : (raw.fields && Array.isArray(raw.fields.items) ? raw.fields : raw);
+      if (!raw) return null;
+      let parsed = raw;
+      if (typeof parsed === "string") {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch (_) {
+          return null;
+        }
+      }
+      if (typeof parsed === "string") {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch (_) {
+          return null;
+        }
+      }
+      if (!parsed || typeof parsed !== "object") return null;
+      const source = parsed.data && Array.isArray(parsed.data.items)
+        ? parsed.data
+        : (parsed.fields && Array.isArray(parsed.fields.items) ? parsed.fields : parsed);
 
       if (!Array.isArray(source.items) || source.items.length === 0) return null;
 
@@ -888,9 +920,28 @@
     }
 
     async function fetchCloudSessionPayload(sessionId = state.sessionId) {
-      await discoverRemotePointersIfMissing();
-      const { blobId, fallbackId } = getCloudPointers();
+      let collected = null;
 
+      // 1. Leitura direta da chave fixa permanente (funciona em qualquer dia e dispositivo)
+      try {
+        const kvRes = await fetch(`${KEYVALUE_API_BASE}/GetValue/${FIXED_CLOUD_KEY_PRIMARY}/${FIXED_CLOUD_KEY_SECONDARY}`, {
+          method: "GET",
+          cache: "no-store"
+        });
+        if (kvRes.ok) {
+          const kvRaw = await kvRes.json();
+          const normKv = normalizeRemotePayload(kvRaw, sessionId);
+          if (normKv) {
+            collected = mergeSessionPayloads(collected, normKv);
+            if (normKv.blobId || normKv.fallbackId) {
+              saveCloudPointers(normKv.blobId || null, normKv.fallbackId || null);
+            }
+          }
+        }
+      } catch (_) {}
+
+      // 2. Leitura complementar do espelho JSONBlob / Restful
+      const { blobId, fallbackId } = getCloudPointers();
       if (blobId) {
         try {
           const res = await fetch(`${JSONBLOB_API_BASE}/${encodeURIComponent(blobId)}`, {
@@ -902,9 +953,7 @@
             const json = await res.json();
             const normalized = normalizeRemotePayload(json, sessionId);
             if (normalized) {
-              state.isCloudVerified = true;
-              setConnectionStatus(true, "Salvo na Nuvem");
-              return normalized;
+              collected = mergeSessionPayloads(collected, normalized);
             }
           }
         } catch (_) {}
@@ -921,18 +970,21 @@
             const json2 = await res2.json();
             const normalized2 = normalizeRemotePayload(json2, sessionId);
             if (normalized2) {
-              state.isCloudVerified = true;
-              setConnectionStatus(true, "Salvo na Nuvem");
-              return normalized2;
+              collected = mergeSessionPayloads(collected, normalized2);
             }
           }
         } catch (_) {}
       }
 
-      return null;
+      if (collected) {
+        state.isCloudVerified = true;
+        setConnectionStatus(true, "Salvo na Nuvem");
+      }
+
+      return collected;
     }
 
-    async function ensureRemoteEndpointsCreated(normalized) {
+    async function ensureRemoteEndpointsCreated(normalized, sessionId = state.sessionId) {
       let { blobId, fallbackId } = getCloudPointers();
 
       if (!blobId) {
@@ -984,8 +1036,27 @@
         setConnectionStatus(true, "Salvando...");
         let savedOk = false;
 
-        const { blobId, fallbackId } = await ensureRemoteEndpointsCreated(normalized);
+        const { blobId, fallbackId } = await ensureRemoteEndpointsCreated(normalized, sessionId);
+        const envelopeWithPointers = {
+          ...normalized,
+          blobId: blobId || null,
+          fallbackId: fallbackId || null
+        };
 
+        // 1. Gravação na chave fixa permanente (sem expiração)
+        try {
+          const kvPut = await fetch(`${KEYVALUE_API_BASE}/UpdateValue/${FIXED_CLOUD_KEY_PRIMARY}/${FIXED_CLOUD_KEY_SECONDARY}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(JSON.stringify(envelopeWithPointers)),
+            keepalive: true
+          });
+          if (kvPut.ok) {
+            savedOk = true;
+          }
+        } catch (_) {}
+
+        // 2. Gravação no espelho JSONBlob
         if (blobId) {
           try {
             const putRes = await fetch(`${JSONBLOB_API_BASE}/${encodeURIComponent(blobId)}`, {
@@ -994,7 +1065,7 @@
                 "Content-Type": "application/json",
                 "Accept": "application/json"
               },
-              body: JSON.stringify(normalized),
+              body: JSON.stringify(envelopeWithPointers),
               keepalive: true
             });
             if (putRes.ok) {
@@ -1003,6 +1074,7 @@
           } catch (_) {}
         }
 
+        // 3. Gravação no espelho secundário
         if (fallbackId) {
           try {
             const putObj = await fetch(`${FALLBACK_STORE_BASE}/${encodeURIComponent(fallbackId)}`, {
@@ -1010,7 +1082,7 @@
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 name: `reveillon_${sessionId}`,
-                data: normalized
+                data: envelopeWithPointers
               }),
               keepalive: true
             });
@@ -1042,6 +1114,7 @@
       const serialized = JSON.stringify(normalized);
       state.lastSyncedHash = computePayloadHash(normalized);
       safeStorageSet(getLocalSnapshotKey(sessionId), serialized);
+      saveStateToUrlHash(normalized);
       applySessionDataToState(normalized);
       if (broadcast) {
         pushCloudSessionPayload(normalized, sessionId);
@@ -1054,30 +1127,35 @@
     }
 
     function readLocalSessionPayloadSync(sessionId = state.sessionId) {
+      let localObj = null;
       const raw = safeStorageGet(getLocalSnapshotKey(sessionId));
-      if (!raw) return null;
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
-          return parsed;
-        }
-      } catch (_) {}
-      return null;
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+            localObj = parsed;
+          }
+        } catch (_) {}
+      }
+      const hashObj = loadStateFromUrlHash(sessionId);
+      if (localObj && hashObj) return mergeSessionPayloads(localObj, hashObj);
+      return localObj || hashObj || null;
     }
 
     async function loadPersistedSessionPayloadAsync(sessionId = state.sessionId) {
       const syncData = readLocalSessionPayloadSync(sessionId);
-      if (syncData) return syncData;
       const idbRaw = await loadSnapshotFromIndexedDB(getLocalSnapshotKey(sessionId));
+      let idbData = null;
       if (idbRaw) {
         try {
           const parsed = JSON.parse(idbRaw);
           if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
-            return parsed;
+            idbData = parsed;
           }
         } catch (_) {}
       }
-      return null;
+      if (syncData && idbData) return mergeSessionPayloads(syncData, idbData);
+      return syncData || idbData || null;
     }
 
     async function ensureSessionSeeded(sessionId = state.sessionId) {
@@ -1086,7 +1164,8 @@
 
       if (existingLocal || existingCloud) {
         const merged = mergeSessionPayloads(existingLocal, existingCloud);
-        writeLocalSessionPayload(merged, sessionId, Boolean(existingLocal && !existingCloud));
+        const shouldPushToCloud = Boolean(existingLocal && (!existingCloud || (hasRealActivity(existingLocal) && !hasRealActivity(existingCloud))));
+        writeLocalSessionPayload(merged, sessionId, shouldPushToCloud);
       } else {
         const fresh = buildDefaultSessionPayload(sessionId);
         writeLocalSessionPayload(fresh, sessionId, true);
