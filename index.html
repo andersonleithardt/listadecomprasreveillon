@@ -102,17 +102,17 @@
     <!-- Navegação em 3 Abas -->
     <nav class="bg-white text-slate-700 border-b border-slate-200 shadow-sm">
       <div class="max-w-3xl mx-auto grid grid-cols-3">
-        <button type="button" data-tab="todo" class="tab-btn active-tab relative py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition border-b-3 border-brand-600 text-brand-600">
+        <button type="button" data-tab="todo" class="tab-btn active-tab relative py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition border-b-2 border-brand-600 text-brand-600">
           <span>A Comprar</span>
           <span id="badge-todo" class="px-2 py-0.5 text-xs font-extrabold rounded-full bg-brand-600 text-white">0</span>
         </button>
 
-        <button type="button" data-tab="cart" class="tab-btn relative py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition border-b-3 border-transparent">
+        <button type="button" data-tab="cart" class="tab-btn relative py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition border-b-2 border-transparent">
           <span>Meu Carrinho</span>
           <span id="badge-cart" class="px-2 py-0.5 text-xs font-extrabold rounded-full bg-slate-200 text-slate-700">0</span>
         </button>
 
-        <button type="button" data-tab="bought" class="tab-btn relative py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition border-b-3 border-transparent">
+        <button type="button" data-tab="bought" class="tab-btn relative py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition border-b-2 border-transparent">
           <span>Comprados</span>
           <span id="badge-bought" class="px-2 py-0.5 text-xs font-extrabold rounded-full bg-slate-200 text-slate-700">0</span>
         </button>
@@ -180,7 +180,7 @@
         </form>
       </div>
 
-      <!-- Barra de Busca Rápida e Filtro -->
+      <!-- Barra de Busca Rápida -->
       <div class="flex flex-col sm:flex-row gap-2">
         <div class="relative flex-1">
           <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -304,7 +304,7 @@
   </footer>
 
   <!-- Tela/Modal Bloqueante de Identificação Obrigatória a Cada Entrada -->
-  <div id="identity-gate-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="identity-gate-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-slide-up">
       <div class="w-11 h-11 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3 border border-brand-200">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -333,7 +333,7 @@
   </div>
 
   <!-- Modal Customizado (Sem alert/confirm nativos) -->
-  <div id="app-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="app-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-100 animate-slide-up">
       <h3 id="modal-title" class="font-extrabold text-lg text-slate-900">Título</h3>
       <p id="modal-message" class="text-sm text-slate-600 mt-1.5 leading-relaxed">Mensagem</p>
@@ -351,165 +351,1713 @@
   <!-- Container de Notificações Toast -->
   <div id="toast-container" class="fixed top-20 right-4 left-4 sm:left-auto sm:w-80 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Firebase SDK + Lógica Completa da Aplicação -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      getDoc,
-      setDoc,
-      updateDoc,
-      deleteDoc,
-      onSnapshot,
-      collection,
-      runTransaction,
-      writeBatch,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <!-- Lógica Completa da Aplicação (Independente de bloqueios externos) -->
+  <script>
+    (function () {
+      "use strict";
 
-    // =========================================================================
-    // 1. LISTA INICIAL EXATA DOS 41 ITENS E NOMES AUTORIZADOS
-    // =========================================================================
-    const ALLOWED_USERS = ["Ana", "Ander", "Cris", "Everton", "Joyce", "Júnior", "Sidney"];
-    const OWNER_USER = "Sidney";
-    const SHARED_PERMANENT_SESSION_ID = "REVEILLON_UNICA_V5";
-    const EDIT_SECRET_CODE = ["x", "i", "n", "g", "l", "i", "n", "g"].join("");
-    // Endpoints remotos fixos e permanentes (sem expiração de 12h)
-    const FIXED_CLOUD_KEY_PRIMARY = "reveillon_anderson_leithardt_lista_v6_primary";
-    const FIXED_CLOUD_KEY_SECONDARY = "reveillon_anderson_leithardt_lista_v6_backup";
-    const KEYVALUE_API_BASE = "https://keyvalue.immanuel.co/api/KeyVal";
-    const JSONBLOB_API_BASE = "https://jsonblob.com/api/jsonBlob";
-    const FALLBACK_STORE_BASE = "https://api.restful-api.dev/objects";
-    const INITIAL_SHOPPING_ITEMS = [
-      { name: "Açúcar", unit: "kg", qty: 1 },
-      { name: "Água", unit: "fardinho", qty: 2 },
-      { name: "Alface", unit: "cabeça", qty: 3 },
-      { name: "Arroz", unit: "kg", qty: 5 },
-      { name: "Batata", unit: "kg", qty: 2 },
-      { name: "Batata palha", unit: "pacote", qty: 2 },
-      { name: "Bolacha de maisena", unit: "pacote", qty: 1 },
-      { name: "Bolacha salgada", unit: "pacote", qty: 1 },
-      { name: "Bolo de caixinha", unit: "unidade", qty: 4 },
-      { name: "Café", unit: "500g", qty: 1 },
-      { name: "Carne moída", unit: "kg", qty: 2 },
-      { name: "Carne vermelha", unit: "kg", qty: 6 },
-      { name: "Carvão", unit: "kg", qty: 14 },
-      { name: "Coador de café", unit: "unidade", qty: 1 },
-      { name: "Creme de leite", unit: "unidade", qty: 16 },
-      { name: "Iogurte natural", unit: "unidade", qty: 2 },
-      { name: "Ketchup", unit: "unidade", qty: 1 },
-      { name: "Leite", unit: "unidade", qty: 12 },
-      { name: "Leite condensado", unit: "unidade", qty: 8 },
-      { name: "Linguiça", unit: "kg", qty: 3 },
-      { name: "Macarrão", unit: "pacote", qty: 3 },
-      { name: "Maionese Hellman's", unit: "unidade", qty: 2 },
-      { name: "Margarina", unit: "pote", qty: 1 },
-      { name: "Milho", unit: "lata", qty: 4 },
-      { name: "Molho de tomate", unit: "unidade", qty: 10 },
-      { name: "Mortadela", unit: "kg", qty: 1 },
-      { name: "Mostarda", unit: "unidade", qty: 1 },
-      { name: "Pão de alho", unit: "bandeja", qty: 4 },
-      { name: "Pão de cahorro-quente", unit: "unidade", qty: 20 },
-      { name: "Pão de hamburguer", unit: "unidade", qty: 20 },
-      { name: "Pão fatiado", unit: "pacote", qty: 12 },
-      { name: "Pão francês", unit: "unidade", qty: 20 },
-      { name: "Papel higiênico", unit: "pacote", qty: 1 },
-      { name: "Peito de frango", unit: "kg", qty: 3 },
-      { name: "Presunto", unit: "fatia", qty: 20 },
-      { name: "Queijo", unit: "fatia", qty: 20 },
-      { name: "Sal grosso", unit: "kg", qty: 1 },
-      { name: "Sal refinado", unit: "kg", qty: 1 },
-      { name: "Suco Maguary (maracujá)", unit: "unidade", qty: 1 },
-      { name: "Tomate", unit: "kg", qty: 1 },
-      { name: "Vina", unit: "pacote grande", qty: 1 }
-    ];
+      // =========================================================================
+      // 1. LISTA INICIAL EXATA DOS 41 ITENS E NOMES AUTORIZADOS
+      // =========================================================================
+      const ALLOWED_USERS = ["Ana", "Ander", "Cris", "Everton", "Joyce", "Júnior", "Sidney"];
+      const OWNER_USER = "Sidney";
+      const SHARED_PERMANENT_SESSION_ID = "REVEILLON_UNICA_V6";
+      const EDIT_SECRET_CODE = ["x", "i", "n", "g", "l", "i", "n", "g"].join("");
 
-    // =========================================================================
-    // 2. ESTADO GLOBAL DA APLICAÇÃO
-    // =========================================================================
-    const memoryStorageFallback = new Map();
-    const state = {
-      db: null,
-      auth: null,
-      useCloud: false,
-      appId: "reveillon-lista-v2",
-      sessionId: SHARED_PERMANENT_SESSION_ID,
-      userId: null,
-      userName: "",
-      activeTab: "todo",
-      searchQuery: "",
-      items: [],
-      reservations: [],
-      boughtHistory: [],
-      selectedQuantities: {},
-      unsubscribers: [],
-      broadcastChannel: null,
-      pollTimer: null,
-      lastSyncedHash: "",
-      lastLocalMutationAt: 0,
-      cloudBlobId: null,
-      cloudFallbackObjectId: null,
-      cloudWriteQueue: Promise.resolve(),
-      isCloudVerified: false
-    };
-// ... existing code ... -->
-      const mergedItems = Array.from(itemMap.values());
-      const baseRes = Array.isArray(basePayload.reservations) ? basePayload.reservations : [];
-      const incRes = Array.isArray(incomingPayload.reservations) ? incomingPayload.reservations : [];
-      const resMap = new Map();
+      // Chaves fixas na nuvem (persistentes e compartilhadas entre dispositivos)
+      const FIXED_CLOUD_KEY_PRIMARY = "reveillon_anderson_leithardt_lista_v6_primary";
+      const FIXED_CLOUD_KEY_SECONDARY = "reveillon_anderson_leithardt_lista_v6_backup";
+      const KEYVALUE_API_BASE = "https://keyvalue.immanuel.co/api/KeyVal";
+      const JSONBLOB_API_BASE = "https://jsonblob.com/api/jsonBlob";
+      const FALLBACK_STORE_BASE = "https://api.restful-api.dev/objects";
 
-      // Se a alteração local acabou de acontecer (menos de 12s), prioriza as reservas locais para não perder itens recém-adicionados
-      const preferLocalReservations = (Date.now() - (state.lastLocalMutationAt || 0)) < 12000;
-      if (preferLocalReservations) {
-        incRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
-        baseRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
-        // Remove reservas que o usuário acabou de excluir localmente
-        const localIds = new Set(baseRes.map((r) => r && r.id).filter(Boolean));
-        const myKey = getParticipantKey();
-        for (const [id, r] of resMap.entries()) {
-          if (r && r.participantKey === myKey && !localIds.has(id)) {
-            resMap.delete(id);
-          }
+      const INITIAL_SHOPPING_ITEMS = [
+        { name: "Açúcar", unit: "kg", qty: 1 },
+        { name: "Água", unit: "fardinho", qty: 2 },
+        { name: "Alface", unit: "cabeça", qty: 3 },
+        { name: "Arroz", unit: "kg", qty: 5 },
+        { name: "Batata", unit: "kg", qty: 2 },
+        { name: "Batata palha", unit: "pacote", qty: 2 },
+        { name: "Bolacha de maisena", unit: "pacote", qty: 1 },
+        { name: "Bolacha salgada", unit: "pacote", qty: 1 },
+        { name: "Bolo de caixinha", unit: "unidade", qty: 4 },
+        { name: "Café", unit: "500g", qty: 1 },
+        { name: "Carne moída", unit: "kg", qty: 2 },
+        { name: "Carne vermelha", unit: "kg", qty: 6 },
+        { name: "Carvão", unit: "kg", qty: 14 },
+        { name: "Coador de café", unit: "unidade", qty: 1 },
+        { name: "Creme de leite", unit: "unidade", qty: 16 },
+        { name: "Iogurte natural", unit: "unidade", qty: 2 },
+        { name: "Ketchup", unit: "unidade", qty: 1 },
+        { name: "Leite", unit: "unidade", qty: 12 },
+        { name: "Leite condensado", unit: "unidade", qty: 8 },
+        { name: "Linguiça", unit: "kg", qty: 3 },
+        { name: "Macarrão", unit: "pacote", qty: 3 },
+        { name: "Maionese Hellman's", unit: "unidade", qty: 2 },
+        { name: "Margarina", unit: "pote", qty: 1 },
+        { name: "Milho", unit: "lata", qty: 4 },
+        { name: "Molho de tomate", unit: "unidade", qty: 10 },
+        { name: "Mortadela", unit: "kg", qty: 1 },
+        { name: "Mostarda", unit: "unidade", qty: 1 },
+        { name: "Pão de alho", unit: "bandeja", qty: 4 },
+        { name: "Pão de cahorro-quente", unit: "unidade", qty: 20 },
+        { name: "Pão de hamburguer", unit: "unidade", qty: 20 },
+        { name: "Pão fatiado", unit: "pacote", qty: 12 },
+        { name: "Pão francês", unit: "unidade", qty: 20 },
+        { name: "Papel higiênico", unit: "pacote", qty: 1 },
+        { name: "Peito de frango", unit: "kg", qty: 3 },
+        { name: "Presunto", unit: "fatia", qty: 20 },
+        { name: "Queijo", unit: "fatia", qty: 20 },
+        { name: "Sal grosso", unit: "kg", qty: 1 },
+        { name: "Sal refinado", unit: "kg", qty: 1 },
+        { name: "Suco Maguary (maracujá)", unit: "unidade", qty: 1 },
+        { name: "Tomate", unit: "kg", qty: 1 },
+        { name: "Vina", unit: "pacote grande", qty: 1 }
+      ];
+
+      // =========================================================================
+      // 2. ESTADO GLOBAL DA APLICAÇÃO
+      // =========================================================================
+      const memoryStorageFallback = new Map();
+      const state = {
+        db: null,
+        auth: null,
+        useCloud: false,
+        appId: "reveillon-lista-v2",
+        sessionId: SHARED_PERMANENT_SESSION_ID,
+        userId: null,
+        userName: "",
+        activeTab: "todo",
+        searchQuery: "",
+        items: [],
+        reservations: [],
+        boughtHistory: [],
+        selectedQuantities: {},
+        broadcastChannel: null,
+        pollTimer: null,
+        lastSyncedHash: "",
+        lastLocalMutationAt: 0,
+        cloudBlobId: null,
+        cloudFallbackObjectId: null,
+        cloudWriteQueue: Promise.resolve(),
+        isCloudVerified: false
+      };
+
+      // =========================================================================
+      // 3. UTILITÁRIOS DE ARMAZENAMENTO, FORMATO E REDE
+      // =========================================================================
+      function safeGetStorage(key) {
+        try {
+          const val = window.localStorage.getItem(key);
+          if (val !== null) return val;
+        } catch (_) {}
+        return memoryStorageFallback.has(key) ? memoryStorageFallback.get(key) : null;
+      }
+
+      function safeSetStorage(key, value) {
+        memoryStorageFallback.set(key, value);
+        try {
+          window.localStorage.setItem(key, value);
+        } catch (_) {}
+      }
+
+      function safeRemoveStorage(key) {
+        memoryStorageFallback.delete(key);
+        try {
+          window.localStorage.removeItem(key);
+        } catch (_) {}
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function normalizeUnit(unit) {
+        const clean = String(unit || "").trim();
+        return clean || "unidade";
+      }
+
+      function formatQuantityWithUnit(qty, unit) {
+        const num = Number(qty) || 0;
+        const cleanUnit = normalizeUnit(unit);
+        if (cleanUnit === "500g") return `${num} × 500g`;
+        if (cleanUnit === "pacote grande") {
+          return `${num} ${num === 1 ? "pacote grande" : "pacotes grandes"}`;
         }
-      } else {
-        baseRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
-        incRes.forEach((r) => {
-          if (!r || !r.id) return;
-          const prev = resMap.get(r.id);
-          if (!prev || (Number(r.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
-            resMap.set(r.id, { ...r });
+        if (num === 1) return `1 ${cleanUnit}`;
+        const plurals = {
+          "kg": "kgs",
+          "fardinho": "fardinhos",
+          "cabeça": "cabeças",
+          "pacote": "pacotes",
+          "unidade": "unidades",
+          "pote": "potes",
+          "lata": "latas",
+          "bandeja": "bandejas",
+          "fatia": "fatias"
+        };
+        const pluralUnit = plurals[cleanUnit] || `${cleanUnit}s`;
+        return `${num} ${pluralUnit}`;
+      }
+
+      function formatCurrencyBRL(value) {
+        const num = Number(value) || 0;
+        return num.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      }
+
+      function parsePriceInput(raw) {
+        if (raw === null || raw === undefined) return 0;
+        const cleaned = String(raw)
+          .replace(/R\$/gi, "")
+          .replace(/\s+/g, "")
+          .replace(/\./g, "")
+          .replace(",", ".");
+        const parsed = parseFloat(cleaned);
+        if (!Number.isFinite(parsed) || parsed < 0) return 0;
+        return Math.round(parsed * 100) / 100;
+      }
+
+      function parseCustomQtyAndUnit(rawInput) {
+        const text = String(rawInput || "").trim();
+        if (!text) return { qty: 1, unit: "unidade" };
+        const match = text.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+        if (match) {
+          const qty = Math.max(1, Math.round(parseFloat(match[1].replace(",", ".")) || 1));
+          const unit = normalizeUnit(match[2] || "unidade");
+          return { qty, unit };
+        }
+        return { qty: 1, unit: normalizeUnit(text) };
+      }
+
+      function slugifyItemId(name, index) {
+        const base = String(name || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "");
+        return `item_${String(index).padStart(2, "0")}_${base || "produto"}`;
+      }
+
+      function getParticipantKey() {
+        const cleanName = String(state.userName || "")
+          .trim()
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "_");
+        return cleanName ? `user_${cleanName}` : "user_anonimo";
+      }
+
+      function isOwnerUser() {
+        return String(state.userName || "").trim() === OWNER_USER;
+      }
+
+      function showToast(message, type = "info") {
+        const container = document.getElementById("toast-container");
+        if (!container) return;
+        const colors = {
+          info: "bg-slate-900 text-white border-slate-700",
+          success: "bg-emerald-700 text-white border-emerald-500",
+          warning: "bg-amber-600 text-white border-amber-400",
+          error: "bg-brand-700 text-white border-brand-500"
+        };
+        const toast = document.createElement("div");
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-bold animate-slide-up ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = "0";
+          toast.style.transition = "opacity 0.25s ease";
+          setTimeout(() => toast.remove(), 260);
+        }, 3200);
+      }
+
+      function updateConnectionStatus(status, label) {
+        const dot = document.getElementById("connection-dot");
+        const text = document.getElementById("connection-text");
+        if (!dot || !text) return;
+        text.textContent = label;
+        dot.className = "w-2 h-2 rounded-full";
+        if (status === "online") {
+          dot.classList.add("bg-emerald-400");
+        } else if (status === "syncing") {
+          dot.classList.add("bg-amber-400", "animate-pulse");
+        } else {
+          dot.classList.add("bg-rose-300");
+        }
+      }
+
+      // =========================================================================
+      // 4. MODAL CUSTOMIZADO (SEM ALERT / CONFIRM NATIVOS)
+      // =========================================================================
+      function openCustomModal({ title, message, confirmText = "Confirmar", cancelText = "Cancelar", showInput = false, inputPlaceholder = "", validateInput = null }) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById("app-modal");
+          const titleEl = document.getElementById("modal-title");
+          const msgEl = document.getElementById("modal-message");
+          const inputWrap = document.getElementById("modal-input-wrapper");
+          const inputEl = document.getElementById("modal-input");
+          const errEl = document.getElementById("modal-input-error");
+          const btnConfirm = document.getElementById("modal-confirm");
+          const btnCancel = document.getElementById("modal-cancel");
+
+          titleEl.textContent = title;
+          msgEl.textContent = message;
+          btnConfirm.textContent = confirmText;
+          btnCancel.textContent = cancelText;
+          errEl.classList.add("hidden");
+
+          if (showInput) {
+            inputWrap.classList.remove("hidden");
+            inputEl.value = "";
+            inputEl.placeholder = inputPlaceholder;
+          } else {
+            inputWrap.classList.add("hidden");
+            inputEl.value = "";
+          }
+
+          modal.classList.remove("hidden");
+          if (showInput) {
+            setTimeout(() => inputEl.focus(), 50);
+          }
+
+          const cleanup = () => {
+            modal.classList.add("hidden");
+            btnConfirm.onclick = null;
+            btnCancel.onclick = null;
+            inputEl.onkeydown = null;
+          };
+
+          btnCancel.onclick = () => {
+            cleanup();
+            resolve(null);
+          };
+
+          const submitHandler = () => {
+            if (showInput) {
+              const val = inputEl.value.trim();
+              if (typeof validateInput === "function" && !validateInput(val)) {
+                errEl.classList.remove("hidden");
+                inputEl.focus();
+                return;
+              }
+              cleanup();
+              resolve(val);
+            } else {
+              cleanup();
+              resolve(true);
+            }
+          };
+
+          btnConfirm.onclick = submitHandler;
+          inputEl.onkeydown = (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submitHandler();
+            }
+          };
+        });
+      }
+
+      // =========================================================================
+      // 5. ESTRUTURA E PERSISTÊNCIA MULTI-CAMADA (LOCAL + URL HASH + NUVEM)
+      // =========================================================================
+      function createDefaultItemsList() {
+        const now = Date.now();
+        return INITIAL_SHOPPING_ITEMS.map((item, idx) => ({
+          id: slugifyItemId(item.name, idx + 1),
+          name: item.name,
+          unit: normalizeUnit(item.unit),
+          initialQty: Number(item.qty) || 1,
+          remainingQty: Number(item.qty) || 1,
+          unitPrice: 0,
+          isCustom: false,
+          orderIndex: idx,
+          createdAt: now,
+          updatedAt: now
+        }));
+      }
+
+      function createDefaultSessionPayload(sessionId = SHARED_PERMANENT_SESSION_ID) {
+        return {
+          sessionId,
+          version: 6,
+          updatedAt: Date.now(),
+          items: createDefaultItemsList(),
+          reservations: [],
+          boughtHistory: []
+        };
+      }
+
+      function normalizeSessionPayload(raw, sessionId = SHARED_PERMANENT_SESSION_ID) {
+        const fallback = createDefaultSessionPayload(sessionId);
+        if (!raw || typeof raw !== "object") return fallback;
+
+        const rawItems = Array.isArray(raw.items) && raw.items.length > 0 ? raw.items : fallback.items;
+        const normalizedItems = rawItems.map((it, idx) => {
+          const initialQty = Math.max(1, Number(it.initialQty ?? it.qty) || 1);
+          const rawRem = it.remainingQty !== undefined ? Number(it.remainingQty) : initialQty;
+          const remainingQty = Math.max(0, Math.min(initialQty, Number.isFinite(rawRem) ? rawRem : initialQty));
+          return {
+            id: String(it.id || slugifyItemId(it.name, idx + 1)),
+            name: String(it.name || `Item ${idx + 1}`).trim(),
+            unit: normalizeUnit(it.unit),
+            initialQty,
+            remainingQty,
+            unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+            isCustom: Boolean(it.isCustom),
+            orderIndex: Number.isFinite(Number(it.orderIndex)) ? Number(it.orderIndex) : idx,
+            createdAt: Number(it.createdAt) || Date.now(),
+            updatedAt: Number(it.updatedAt) || Date.now()
+          };
+        });
+
+        const validItemIds = new Set(normalizedItems.map((i) => i.id));
+        const normalizedReservations = (Array.isArray(raw.reservations) ? raw.reservations : [])
+          .filter((r) => r && r.itemId && validItemIds.has(r.itemId) && Number(r.qty) > 0)
+          .map((r) => ({
+            id: String(r.id || `res_${r.itemId}_${r.participantKey || "user"}`),
+            itemId: String(r.itemId),
+            itemName: String(r.itemName || ""),
+            unit: normalizeUnit(r.unit),
+            qty: Math.max(1, Number(r.qty) || 1),
+            participantKey: String(r.participantKey || "user_anonimo"),
+            participantName: String(r.participantName || "Participante"),
+            updatedAt: Number(r.updatedAt) || Date.now()
+          }));
+
+        const normalizedHistory = (Array.isArray(raw.boughtHistory) ? raw.boughtHistory : [])
+          .filter((h) => h && h.itemName && Number(h.qty) > 0)
+          .map((h, idx) => ({
+            id: String(h.id || `bought_${idx}_${Date.now()}`),
+            itemId: String(h.itemId || ""),
+            itemName: String(h.itemName),
+            unit: normalizeUnit(h.unit),
+            qty: Math.max(1, Number(h.qty) || 1),
+            unitPrice: Math.max(0, Number(h.unitPrice) || 0),
+            totalPrice: Math.max(0, Number(h.totalPrice) || 0),
+            buyerName: String(h.buyerName || "Participante"),
+            boughtAt: Number(h.boughtAt) || Date.now()
+          }));
+
+        return {
+          sessionId: String(raw.sessionId || sessionId),
+          version: 6,
+          updatedAt: Number(raw.updatedAt) || Date.now(),
+          items: normalizedItems,
+          reservations: normalizedReservations,
+          boughtHistory: normalizedHistory
+        };
+      }
+
+      function hasRealActivity(payload) {
+        if (!payload || typeof payload !== "object") return false;
+        if (Array.isArray(payload.boughtHistory) && payload.boughtHistory.length > 0) return true;
+        if (Array.isArray(payload.reservations) && payload.reservations.length > 0) return true;
+        if (Array.isArray(payload.items)) {
+          return payload.items.some((it) => it.isCustom || Number(it.remainingQty) < Number(it.initialQty) || Number(it.unitPrice) > 0);
+        }
+        return false;
+      }
+
+      function getStorageKeyForSession(sessionId) {
+        return `reveillon_session_data_${sessionId}`;
+      }
+
+      // IndexedDB Backup para persistência durável no navegador
+      function openBackupDB() {
+        return new Promise((resolve) => {
+          if (!window.indexedDB) {
+            resolve(null);
+            return;
+          }
+          try {
+            const req = window.indexedDB.open("ReveillonListaDB", 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains("sessions")) {
+                db.createObjectStore("sessions");
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
           }
         });
       }
 
-      const mergedReservations = Array.from(resMap.values()).filter((r) => {
-        const it = itemMap.get(r.itemId);
-        return it && Number(it.remainingQty) > 0 && Number(r.qty) > 0;
-      });
+      async function saveToIndexedDB(sessionId, payload) {
+        const db = await openBackupDB();
+        if (!db) return;
+        try {
+          const tx = db.transaction("sessions", "readwrite");
+          tx.objectStore("sessions").put(payload, sessionId);
+        } catch (_) {}
+      }
 
-      return {
-        sessionId: incomingPayload.sessionId || basePayload.sessionId,
-// ... existing code ... -->
-      saveStateToUrlHash(normalized);
-      applySessionDataToState(normalized);
-      if (broadcast) {
-        state.lastLocalMutationAt = Date.now();
-        pushCloudSessionPayload(normalized, sessionId);
-        if (state.broadcastChannel) {
-// ... existing code ... -->
-      if (state.pollTimer) clearInterval(state.pollTimer);
-      state.pollTimer = setInterval(async () => {
-        if ((Date.now() - (state.lastLocalMutationAt || 0)) < 6000) return;
-        const latestLocal = readLocalSessionPayloadSync(state.sessionId);
-        const latestCloud = await fetchCloudSessionPayload(state.sessionId);
-        const combined = mergeSessionPayloads(latestLocal, latestCloud);
-// ... existing code ... -->
-      target.unitPrice = unitPrice;
-      target.updatedAt = Date.now();
-      snapshot.updatedAt = Date.now();
-      writeLocalSessionPayload(snapshot, state.sessionId, true);
-      showToast(`Valor unitário de "${target.name}" atualizado para ${formatCurrencyBRL(unitPrice)}.`, "info");
-    }
-// ... existing code ... -->
+      async function readFromIndexedDB(sessionId) {
+        const db = await openBackupDB();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction("sessions", "readonly");
+            const req = tx.objectStore("sessions").get(sessionId);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      // Backup compacto no hash da URL (apenas delta de compras/itens extras/preços)
+      function saveStateToUrlHash(payload) {
+        try {
+          if (!hasRealActivity(payload)) return;
+          const compact = {
+            s: payload.sessionId,
+            u: payload.updatedAt,
+            i: payload.items
+              .filter((it) => it.isCustom || it.remainingQty !== it.initialQty || it.unitPrice > 0)
+              .map((it) => [it.id, it.name, it.unit, it.initialQty, it.remainingQty, it.unitPrice, it.isCustom ? 1 : 0]),
+            h: payload.boughtHistory.slice(0, 120).map((h) => [h.id, h.itemId, h.itemName, h.unit, h.qty, h.unitPrice, h.totalPrice, h.buyerName, h.boughtAt])
+          };
+          const jsonStr = JSON.stringify(compact);
+          if (jsonStr.length > 6000) return;
+          const encoded = btoa(unescape(encodeURIComponent(jsonStr)));
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", `#state=${encoded}`);
+          }
+        } catch (_) {}
+      }
+
+      function readStateFromUrlHash(sessionId) {
+        try {
+          const hash = String(window.location.hash || "");
+          const match = hash.match(/state=([A-Za-z0-9+/=]+)/);
+          if (!match) return null;
+          const jsonStr = decodeURIComponent(escape(atob(match[1])));
+          const compact = JSON.parse(jsonStr);
+          if (!compact || compact.s !== sessionId) return null;
+
+          const base = createDefaultSessionPayload(sessionId);
+          const itemMap = new Map(base.items.map((it) => [it.id, it]));
+
+          if (Array.isArray(compact.i)) {
+            compact.i.forEach((arr, idx) => {
+              if (!Array.isArray(arr) || arr.length < 7) return;
+              const [id, name, unit, initialQty, remainingQty, unitPrice, isCustom] = arr;
+              itemMap.set(id, {
+                id,
+                name,
+                unit: normalizeUnit(unit),
+                initialQty: Number(initialQty) || 1,
+                remainingQty: Math.max(0, Number(remainingQty) || 0),
+                unitPrice: Number(unitPrice) || 0,
+                isCustom: Boolean(isCustom),
+                orderIndex: base.items.length + idx,
+                createdAt: Number(compact.u) || Date.now(),
+                updatedAt: Number(compact.u) || Date.now()
+              });
+            });
+          }
+
+          base.items = Array.from(itemMap.values());
+          base.updatedAt = Number(compact.u) || Date.now();
+          if (Array.isArray(compact.h)) {
+            base.boughtHistory = compact.h.map((arr) => ({
+              id: arr[0],
+              itemId: arr[1],
+              itemName: arr[2],
+              unit: normalizeUnit(arr[3]),
+              qty: Number(arr[4]) || 1,
+              unitPrice: Number(arr[5]) || 0,
+              totalPrice: Number(arr[6]) || 0,
+              buyerName: arr[7] || "Participante",
+              boughtAt: Number(arr[8]) || Date.now()
+            }));
+          }
+          return base;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function readLocalSessionPayloadSync(sessionId = state.sessionId) {
+        const raw = safeGetStorage(getStorageKeyForSession(sessionId));
+        if (raw) {
+          try {
+            return normalizeSessionPayload(JSON.parse(raw), sessionId);
+          } catch (_) {}
+        }
+        const fromHash = readStateFromUrlHash(sessionId);
+        if (fromHash) return normalizeSessionPayload(fromHash, sessionId);
+        return createDefaultSessionPayload(sessionId);
+      }
+
+      function mergeSessionPayloads(basePayload, incomingPayload) {
+        if (!incomingPayload) return normalizeSessionPayload(basePayload, state.sessionId);
+        if (!basePayload) return normalizeSessionPayload(incomingPayload, state.sessionId);
+
+        const base = normalizeSessionPayload(basePayload, state.sessionId);
+        const inc = normalizeSessionPayload(incomingPayload, state.sessionId);
+
+        // Nunca deixa um payload zerado apagar dados reais já gravados
+        if (hasRealActivity(base) && !hasRealActivity(inc)) {
+          return base;
+        }
+        if (!hasRealActivity(base) && hasRealActivity(inc)) {
+          return inc;
+        }
+
+        const itemMap = new Map();
+        base.items.forEach((it) => itemMap.set(it.id, { ...it }));
+
+        inc.items.forEach((incIt) => {
+          const existing = itemMap.get(incIt.id);
+          if (!existing) {
+            itemMap.set(incIt.id, { ...incIt });
+          } else {
+            // O menor saldo restante prevalece (evita desfazer compras confirmadas), e o preço mais recente prevalece
+            const minRemaining = Math.min(Number(existing.remainingQty), Number(incIt.remainingQty));
+            const maxInitial = Math.max(Number(existing.initialQty), Number(incIt.initialQty));
+            const useIncMeta = (Number(incIt.updatedAt) || 0) >= (Number(existing.updatedAt) || 0);
+            itemMap.set(incIt.id, {
+              ...existing,
+              initialQty: maxInitial,
+              remainingQty: Math.max(0, Math.min(maxInitial, minRemaining)),
+              unitPrice: useIncMeta && Number(incIt.unitPrice) > 0 ? Number(incIt.unitPrice) : (Number(existing.unitPrice) || Number(incIt.unitPrice) || 0),
+              updatedAt: Math.max(Number(existing.updatedAt) || 0, Number(incIt.updatedAt) || 0)
+            });
+          }
+        });
+
+        const mergedItems = Array.from(itemMap.values());
+        const baseRes = Array.isArray(base.reservations) ? base.reservations : [];
+        const incRes = Array.isArray(inc.reservations) ? inc.reservations : [];
+        const resMap = new Map();
+
+        // Se o usuário acabou de mexer no carrinho (< 15s), protege as reservas locais contra sobrescrita por polling atrasado
+        const preferLocalReservations = (Date.now() - (state.lastLocalMutationAt || 0)) < 15000;
+        if (preferLocalReservations) {
+          incRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
+          baseRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
+          const localIds = new Set(baseRes.map((r) => r && r.id).filter(Boolean));
+          const myKey = getParticipantKey();
+          for (const [id, r] of resMap.entries()) {
+            if (r && r.participantKey === myKey && !localIds.has(id)) {
+              resMap.delete(id);
+            }
+          }
+        } else {
+          baseRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
+          incRes.forEach((r) => {
+            if (!r || !r.id) return;
+            const prev = resMap.get(r.id);
+            if (!prev || (Number(r.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
+              resMap.set(r.id, { ...r });
+            }
+          });
+        }
+
+        const mergedReservations = Array.from(resMap.values()).filter((r) => {
+          const it = itemMap.get(r.itemId);
+          return it && Number(it.remainingQty) > 0 && Number(r.qty) > 0;
+        });
+
+        // União deduplicada do histórico de comprados
+        const historyMap = new Map();
+        base.boughtHistory.forEach((h) => { if (h && h.id) historyMap.set(h.id, { ...h }); });
+        inc.boughtHistory.forEach((h) => { if (h && h.id && !historyMap.has(h.id)) historyMap.set(h.id, { ...h }); });
+        const mergedHistory = Array.from(historyMap.values()).sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
+
+        return {
+          sessionId: inc.sessionId || base.sessionId,
+          version: 6,
+          updatedAt: Math.max(Number(base.updatedAt) || 0, Number(inc.updatedAt) || 0),
+          items: mergedItems,
+          reservations: mergedReservations,
+          boughtHistory: mergedHistory
+        };
+      }
+
+      // =========================================================================
+      // 6. SINCRONIZAÇÃO REMOTA PERMANENTE (MÚLTIPLOS SERVIDORES REST)
+      // =========================================================================
+      function getCloudKeyForSession(sessionId, suffix = "primary") {
+        const clean = String(sessionId || SHARED_PERMANENT_SESSION_ID).replace(/[^a-zA-Z0-9_-]/g, "_");
+        return `${suffix === "primary" ? FIXED_CLOUD_KEY_PRIMARY : FIXED_CLOUD_KEY_SECONDARY}_${clean}`;
+      }
+
+      async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, { ...options, signal: controller.signal });
+          return res;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function fetchCloudSessionPayload(sessionId = state.sessionId) {
+        const keyPrimary = getCloudKeyForSession(sessionId, "primary");
+        const keySecondary = getCloudKeyForSession(sessionId, "secondary");
+
+        // Tentativa 1: KeyValue Store fixo (Primário e Secundário)
+        for (const key of [keyPrimary, keySecondary]) {
+          try {
+            const res = await fetchWithTimeout(`${KEYVALUE_API_BASE}/GetValue/${encodeURIComponent(key)}`, {
+              method: "GET",
+              cache: "no-store"
+            }, 4000);
+            if (res.ok) {
+              let rawText = await res.text();
+              if (rawText && rawText !== '""' && rawText !== "null") {
+                let parsed = JSON.parse(rawText);
+                if (typeof parsed === "string") parsed = JSON.parse(parsed);
+                if (parsed && typeof parsed === "object" && Array.isArray(parsed.items)) {
+                  state.isCloudVerified = true;
+                  updateConnectionStatus("online", "Sincronizado");
+                  return normalizeSessionPayload(parsed, sessionId);
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        // Tentativa 2: JSONBlob salvo localmente se existir
+        const savedBlobId = state.cloudBlobId || safeGetStorage(`reveillon_blob_id_${sessionId}`);
+        if (savedBlobId) {
+          try {
+            const res = await fetchWithTimeout(`${JSONBLOB_API_BASE}/${encodeURIComponent(savedBlobId)}`, {
+              method: "GET",
+              headers: { "Accept": "application/json" },
+              cache: "no-store"
+            }, 4000);
+            if (res.ok) {
+              const parsed = await res.json();
+              if (parsed && Array.isArray(parsed.items)) {
+                state.cloudBlobId = savedBlobId;
+                state.isCloudVerified = true;
+                updateConnectionStatus("online", "Sincronizado");
+                return normalizeSessionPayload(parsed, sessionId);
+              }
+            }
+          } catch (_) {}
+        }
+
+        // Tentativa 3: Restful-api.dev objeto salvo localmente se existir
+        const savedObjId = state.cloudFallbackObjectId || safeGetStorage(`reveillon_rest_obj_${sessionId}`);
+        if (savedObjId) {
+          try {
+            const res = await fetchWithTimeout(`${FALLBACK_STORE_BASE}/${encodeURIComponent(savedObjId)}`, {
+              method: "GET",
+              cache: "no-store"
+            }, 4000);
+            if (res.ok) {
+              const wrapper = await res.json();
+              if (wrapper && wrapper.data && Array.isArray(wrapper.data.items)) {
+                state.cloudFallbackObjectId = savedObjId;
+                state.isCloudVerified = true;
+                updateConnectionStatus("online", "Sincronizado");
+                return normalizeSessionPayload(wrapper.data, sessionId);
+              }
+            }
+          } catch (_) {}
+        }
+
+        return null;
+      }
+
+      function pushCloudSessionPayload(payload, sessionId = state.sessionId) {
+        const snapshot = normalizeSessionPayload(payload, sessionId);
+        state.cloudWriteQueue = state.cloudWriteQueue.then(async () => {
+          updateConnectionStatus("syncing", "Salvando...");
+          let savedAnywhere = false;
+          const serialized = JSON.stringify(snapshot);
+          const keyPrimary = getCloudKeyForSession(sessionId, "primary");
+          const keySecondary = getCloudKeyForSession(sessionId, "secondary");
+
+          // 1. Grava nas duas chaves fixas do KeyValue Store
+          for (const key of [keyPrimary, keySecondary]) {
+            try {
+              const res = await fetchWithTimeout(
+                `${KEYVALUE_API_BASE}/UpdateValue/${encodeURIComponent(key)}/${encodeURIComponent(serialized)}`,
+                { method: "POST" },
+                5000
+              );
+              if (res.ok) savedAnywhere = true;
+            } catch (_) {}
+          }
+
+          // 2. Espelha no JSONBlob
+          try {
+            const existingBlobId = state.cloudBlobId || safeGetStorage(`reveillon_blob_id_${sessionId}`);
+            if (existingBlobId) {
+              const putRes = await fetchWithTimeout(`${JSONBLOB_API_BASE}/${encodeURIComponent(existingBlobId)}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                body: serialized
+              }, 4500);
+              if (putRes.ok) savedAnywhere = true;
+            } else {
+              const postRes = await fetchWithTimeout(JSONBLOB_API_BASE, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                body: serialized
+              }, 4500);
+              if (postRes.ok) {
+                const loc = postRes.headers.get("Location") || postRes.headers.get("X-jsonblob") || "";
+                const idMatch = loc.split("/").pop();
+                if (idMatch) {
+                  state.cloudBlobId = idMatch;
+                  safeSetStorage(`reveillon_blob_id_${sessionId}`, idMatch);
+                  savedAnywhere = true;
+                }
+              }
+            }
+          } catch (_) {}
+
+          // 3. Espelha no restful-api.dev
+          try {
+            const existingObjId = state.cloudFallbackObjectId || safeGetStorage(`reveillon_rest_obj_${sessionId}`);
+            if (existingObjId) {
+              const putObj = await fetchWithTimeout(`${FALLBACK_STORE_BASE}/${encodeURIComponent(existingObjId)}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: `reveillon_${sessionId}`, data: snapshot })
+              }, 4500);
+              if (putObj.ok) savedAnywhere = true;
+            } else {
+              const postObj = await fetchWithTimeout(FALLBACK_STORE_BASE, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: `reveillon_${sessionId}`, data: snapshot })
+              }, 4500);
+              if (postObj.ok) {
+                const created = await postObj.json();
+                if (created && created.id) {
+                  state.cloudFallbackObjectId = created.id;
+                  safeSetStorage(`reveillon_rest_obj_${sessionId}`, created.id);
+                  savedAnywhere = true;
+                }
+              }
+            }
+          } catch (_) {}
+
+          if (savedAnywhere) {
+            state.isCloudVerified = true;
+            updateConnectionStatus("online", "Salvo na nuvem");
+          } else {
+            updateConnectionStatus("online", "Salvo localmente");
+          }
+        }).catch(() => {
+          updateConnectionStatus("online", "Salvo localmente");
+        });
+      }
+
+      function writeLocalSessionPayload(payload, sessionId = state.sessionId, broadcast = true) {
+        const normalized = normalizeSessionPayload(payload, sessionId);
+        const serialized = JSON.stringify(normalized);
+        state.lastSyncedHash = serialized;
+        safeSetStorage(getStorageKeyForSession(sessionId), serialized);
+        saveToIndexedDB(sessionId, normalized);
+        saveStateToUrlHash(normalized);
+        applySessionDataToState(normalized);
+
+        if (broadcast) {
+          state.lastLocalMutationAt = Date.now();
+          pushCloudSessionPayload(normalized, sessionId);
+          if (state.broadcastChannel) {
+            try {
+              state.broadcastChannel.postMessage({ type: "SYNC_SESSION", sessionId, payload: normalized });
+            } catch (_) {}
+          }
+        }
+      }
+
+      function applySessionDataToState(payload) {
+        const normalized = normalizeSessionPayload(payload, state.sessionId);
+        state.items = normalized.items;
+        state.reservations = normalized.reservations;
+        state.boughtHistory = normalized.boughtHistory;
+        renderAll();
+      }
+
+      // =========================================================================
+      // 7. IDENTIFICAÇÃO DO COMPRADOR (TELA INICIAL)
+      // =========================================================================
+      function setupIdentityGate() {
+        const gateModal = document.getElementById("identity-gate-modal");
+        const optionButtons = Array.from(document.querySelectorAll(".identity-option-btn"));
+        const confirmBtn = document.getElementById("btn-confirm-identity");
+        const displayNameEl = document.getElementById("user-display-name");
+
+        if (!gateModal || !confirmBtn) return;
+
+        let chosenName = "";
+
+        const selectBuyer = (name) => {
+          if (!ALLOWED_USERS.includes(name)) return;
+          chosenName = name;
+          optionButtons.forEach((btn) => {
+            const isSelected = btn.getAttribute("data-identity-name") === name;
+            if (isSelected) {
+              btn.classList.remove("border-slate-300", "bg-white", "text-slate-800");
+              btn.classList.add("border-brand-600", "bg-brand-600", "text-white", "shadow-sm");
+            } else {
+              btn.classList.remove("border-brand-600", "bg-brand-600", "text-white", "shadow-sm");
+              btn.classList.add("border-slate-300", "bg-white", "text-slate-800");
+            }
+          });
+          confirmBtn.disabled = false;
+        };
+
+        optionButtons.forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.preventDefault();
+            const name = btn.getAttribute("data-identity-name") || btn.textContent.trim();
+            selectBuyer(name);
+          });
+        });
+
+        confirmBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          if (!chosenName || !ALLOWED_USERS.includes(chosenName)) return;
+          state.userName = chosenName;
+          state.userId = getParticipantKey();
+          if (displayNameEl) {
+            displayNameEl.textContent = `Comprando: ${chosenName}`;
+          }
+          gateModal.classList.add("hidden");
+          renderAll();
+          showToast(`Olá, ${chosenName}! Boas compras.`, "success");
+        });
+      }
+
+      // =========================================================================
+      // 8. CÁLCULOS DE SALDO, RESERVAS E PROGRESSO REAL
+      // =========================================================================
+      function getReservationsForItem(itemId) {
+        return state.reservations.filter((r) => r.itemId === itemId && Number(r.qty) > 0);
+      }
+
+      function getMyReservationForItem(itemId) {
+        const myKey = getParticipantKey();
+        return state.reservations.find((r) => r.itemId === itemId && r.participantKey === myKey) || null;
+      }
+
+      function getTotalReservedQty(itemId) {
+        return getReservationsForItem(itemId).reduce((acc, r) => acc + (Number(r.qty) || 0), 0);
+      }
+
+      function getMyReservedQty(itemId) {
+        const mine = getMyReservationForItem(itemId);
+        return mine ? (Number(mine.qty) || 0) : 0;
+      }
+
+      function getAvailableToSelectQty(item) {
+        const remaining = Math.max(0, Number(item.remainingQty) || 0);
+        const totalReserved = getTotalReservedQty(item.id);
+        return Math.max(0, remaining - totalReserved);
+      }
+
+      function calculateRealProgress() {
+        const totalUnits = state.items.reduce((acc, it) => acc + Math.max(1, Number(it.initialQty) || 1), 0);
+        const boughtUnitsFromItems = state.items.reduce((acc, it) => {
+          const initial = Math.max(1, Number(it.initialQty) || 1);
+          const remaining = Math.max(0, Math.min(initial, Number(it.remainingQty) || 0));
+          return acc + (initial - remaining);
+        }, 0);
+
+        const boughtUnitsFromHistory = state.boughtHistory.reduce((acc, h) => acc + Math.max(0, Number(h.qty) || 0), 0);
+        const effectiveBoughtUnits = Math.min(totalUnits, Math.max(boughtUnitsFromItems, boughtUnitsFromHistory));
+
+        if (totalUnits <= 0 || effectiveBoughtUnits <= 0) {
+          return { percent: 0, formatted: "0%", barWidth: "0%", boughtUnits: 0, totalUnits };
+        }
+
+        const rawPercent = (effectiveBoughtUnits / totalUnits) * 100;
+        let formatted;
+        if (rawPercent < 1) {
+          formatted = `${rawPercent.toFixed(2).replace(".", ",")}%`;
+        } else if (rawPercent < 100) {
+          formatted = `${rawPercent.toFixed(1).replace(".", ",")}%`;
+        } else {
+          formatted = "100%";
+        }
+
+        const barWidth = `${Math.max(1.5, Math.min(100, rawPercent))}%`;
+        return {
+          percent: rawPercent,
+          formatted,
+          barWidth,
+          boughtUnits: effectiveBoughtUnits,
+          totalUnits
+        };
+      }
+
+      // =========================================================================
+      // 9. AÇÕES DO USUÁRIO (RESERVAR, CARRINHO, CONFIRMAR, ADICIONAR ITEM)
+      // =========================================================================
+      function handleReserveItem(itemId, qtyToAdd) {
+        if (!state.userName) {
+          document.getElementById("identity-gate-modal")?.classList.remove("hidden");
+          return;
+        }
+
+        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const item = snapshot.items.find((it) => it.id === itemId);
+        if (!item) return;
+
+        const totalReserved = snapshot.reservations
+          .filter((r) => r.itemId === itemId)
+          .reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
+        const available = Math.max(0, Number(item.remainingQty) - totalReserved);
+
+        if (available <= 0) {
+          showToast("O total deste item foi incluído em seu carrinho.", "warning");
+          return;
+        }
+
+        const addQty = Math.max(1, Math.min(available, Number(qtyToAdd) || 1));
+        const myKey = getParticipantKey();
+        const existingIdx = snapshot.reservations.findIndex((r) => r.itemId === itemId && r.participantKey === myKey);
+
+        if (existingIdx >= 0) {
+          snapshot.reservations[existingIdx].qty += addQty;
+          snapshot.reservations[existingIdx].participantName = state.userName;
+          snapshot.reservations[existingIdx].updatedAt = Date.now();
+        } else {
+          snapshot.reservations.push({
+            id: `res_${itemId}_${myKey}`,
+            itemId,
+            itemName: item.name,
+            unit: item.unit,
+            qty: addQty,
+            participantKey: myKey,
+            participantName: state.userName,
+            updatedAt: Date.now()
+          });
+        }
+
+        state.selectedQuantities[itemId] = 1;
+        snapshot.updatedAt = Date.now();
+        writeLocalSessionPayload(snapshot, state.sessionId, true);
+        showToast(`${formatQuantityWithUnit(addQty, item.unit)} de "${item.name}" adicionado ao carrinho.`, "success");
+      }
+
+      function handleAdjustCartQty(reservationId, delta) {
+        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const resIdx = snapshot.reservations.findIndex((r) => r.id === reservationId);
+        if (resIdx < 0) return;
+
+        const res = snapshot.reservations[resIdx];
+        const item = snapshot.items.find((it) => it.id === res.itemId);
+        if (!item) {
+          snapshot.reservations.splice(resIdx, 1);
+          writeLocalSessionPayload(snapshot, state.sessionId, true);
+          return;
+        }
+
+        const nextQty = (Number(res.qty) || 0) + delta;
+        if (nextQty <= 0) {
+          snapshot.reservations.splice(resIdx, 1);
+          snapshot.updatedAt = Date.now();
+          writeLocalSessionPayload(snapshot, state.sessionId, true);
+          showToast(`"${item.name}" removido do seu carrinho.`, "info");
+          return;
+        }
+
+        const othersReserved = snapshot.reservations
+          .filter((r) => r.itemId === item.id && r.id !== reservationId)
+          .reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
+        const maxForMe = Math.max(0, Number(item.remainingQty) - othersReserved);
+
+        if (nextQty > maxForMe) {
+          showToast("O total deste item foi incluído em seu carrinho.", "warning");
+          return;
+        }
+
+        res.qty = nextQty;
+        res.updatedAt = Date.now();
+        snapshot.updatedAt = Date.now();
+        writeLocalSessionPayload(snapshot, state.sessionId, true);
+      }
+
+      function updateItemUnitPrice(itemId, unitPrice) {
+        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const target = snapshot.items.find((it) => it.id === itemId);
+        if (!target) return;
+        target.unitPrice = Math.max(0, Number(unitPrice) || 0);
+        target.updatedAt = Date.now();
+        snapshot.updatedAt = Date.now();
+        writeLocalSessionPayload(snapshot, state.sessionId, true);
+        showToast(`Valor unitário de "${target.name}" atualizado para ${formatCurrencyBRL(target.unitPrice)}.`, "info");
+      }
+
+      async function handleConfirmPurchase() {
+        const myKey = getParticipantKey();
+        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const myCart = snapshot.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0);
+
+        if (myCart.length === 0) {
+          showToast("Seu carrinho está vazio.", "warning");
+          return;
+        }
+
+        const confirmed = await openCustomModal({
+          title: "Confirmar compra dos itens?",
+          message: `Você está confirmando ${myCart.length} ${myCart.length === 1 ? "item" : "itens"} em nome de ${state.userName}. Essa ação dará baixa definitiva na lista A Comprar.`,
+          confirmText: "Sim, Confirmar Compra",
+          cancelText: "Voltar e Conferir"
+        });
+
+        if (!confirmed) return;
+
+        const freshSnapshot = readLocalSessionPayloadSync(state.sessionId);
+        const freshCart = freshSnapshot.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0);
+        if (freshCart.length === 0) return;
+
+        const now = Date.now();
+        let confirmedCount = 0;
+
+        freshCart.forEach((res, idx) => {
+          const item = freshSnapshot.items.find((it) => it.id === res.itemId);
+          if (!item) return;
+
+          const buyQty = Math.max(0, Math.min(Number(item.remainingQty) || 0, Number(res.qty) || 0));
+          if (buyQty <= 0) return;
+
+          item.remainingQty = Math.max(0, (Number(item.remainingQty) || 0) - buyQty);
+          item.updatedAt = now;
+
+          const unitPrice = Math.max(0, Number(item.unitPrice) || 0);
+          freshSnapshot.boughtHistory.unshift({
+            id: `bought_${now}_${idx}_${item.id}`,
+            itemId: item.id,
+            itemName: item.name,
+            unit: item.unit,
+            qty: buyQty,
+            unitPrice,
+            totalPrice: Math.round(unitPrice * buyQty * 100) / 100,
+            buyerName: state.userName || res.participantName || "Participante",
+            boughtAt: now
+          });
+          confirmedCount += 1;
+        });
+
+        // Remove todas as reservas deste comprador que foram efetivadas
+        freshSnapshot.reservations = freshSnapshot.reservations.filter((r) => r.participantKey !== myKey);
+        freshSnapshot.updatedAt = now;
+
+        writeLocalSessionPayload(freshSnapshot, state.sessionId, true);
+        showToast(`${confirmedCount} ${confirmedCount === 1 ? "item confirmado" : "itens confirmados"} como comprado!`, "success");
+        switchTab("bought");
+      }
+
+      function handleAddCustomItem(e) {
+        e.preventDefault();
+        if (!state.userName) {
+          document.getElementById("identity-gate-modal")?.classList.remove("hidden");
+          return;
+        }
+
+        const nameInput = document.getElementById("custom-name");
+        const qtyInput = document.getElementById("custom-qty");
+        const submitter = e.submitter;
+        const action = submitter ? submitter.getAttribute("data-action") : "list";
+
+        const rawName = String(nameInput.value || "").trim();
+        if (!rawName) {
+          showToast("Informe o nome do item.", "warning");
+          nameInput.focus();
+          return;
+        }
+
+        const { qty, unit } = parseCustomQtyAndUnit(qtyInput.value);
+        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const now = Date.now();
+        const newId = `custom_${now}_${Math.random().toString(36).slice(2, 7)}`;
+
+        const newItem = {
+          id: newId,
+          name: rawName,
+          unit,
+          initialQty: qty,
+          remainingQty: qty,
+          unitPrice: 0,
+          isCustom: true,
+          orderIndex: snapshot.items.length,
+          createdAt: now,
+          updatedAt: now
+        };
+
+        snapshot.items.push(newItem);
+        snapshot.items.sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+
+        if (action === "cart") {
+          const myKey = getParticipantKey();
+          snapshot.reservations.push({
+            id: `res_${newId}_${myKey}`,
+            itemId: newId,
+            itemName: rawName,
+            unit,
+            qty,
+            participantKey: myKey,
+            participantName: state.userName,
+            updatedAt: now
+          });
+        }
+
+        snapshot.updatedAt = now;
+        writeLocalSessionPayload(snapshot, state.sessionId, true);
+
+        nameInput.value = "";
+        qtyInput.value = "1";
+        document.getElementById("form-custom-item")?.classList.add("hidden");
+        const chevron = document.getElementById("custom-chevron");
+        if (chevron) chevron.textContent = "Abrir";
+
+        if (action === "cart") {
+          showToast(`"${rawName}" adicionado e colocado no seu carrinho!`, "success");
+        } else {
+          showToast(`"${rawName}" adicionado à lista em ordem alfabética!`, "success");
+        }
+      }
+
+      // =========================================================================
+      // 10. RENDERIZAÇÃO DA INTERFACE
+      // =========================================================================
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        const views = {
+          todo: document.getElementById("view-todo"),
+          cart: document.getElementById("view-cart"),
+          bought: document.getElementById("view-bought")
+        };
+
+        Object.entries(views).forEach(([key, el]) => {
+          if (!el) return;
+          if (key === tabName) el.classList.remove("hidden");
+          else el.classList.add("hidden");
+        });
+
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          const isTarget = btn.getAttribute("data-tab") === tabName;
+          const badge = btn.querySelector("span:last-child");
+          if (isTarget) {
+            btn.classList.add("border-brand-600", "text-brand-600");
+            btn.classList.remove("border-transparent", "text-slate-500");
+            if (badge) {
+              badge.classList.add("bg-brand-600", "text-white");
+              badge.classList.remove("bg-slate-200", "text-slate-700");
+            }
+          } else {
+            btn.classList.remove("border-brand-600", "text-brand-600");
+            btn.classList.add("border-transparent", "text-slate-500");
+            if (badge) {
+              badge.classList.remove("bg-brand-600", "text-white");
+              badge.classList.add("bg-slate-200", "text-slate-700");
+            }
+          }
+        });
+      }
+
+      function renderTodoList() {
+        const container = document.getElementById("todo-list-container");
+        const emptyState = document.getElementById("todo-empty-state");
+        const emptyTitle = document.getElementById("todo-empty-title");
+        const emptyDesc = document.getElementById("todo-empty-desc");
+        const loadingEl = document.getElementById("loading-state");
+        if (loadingEl) loadingEl.classList.add("hidden");
+        if (!container) return;
+
+        const query = state.searchQuery.trim().toLowerCase();
+        const pendingItems = state.items
+          .filter((it) => Number(it.remainingQty) > 0)
+          .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+
+        const filtered = query
+          ? pendingItems.filter((it) => it.name.toLowerCase().includes(query))
+          : pendingItems;
+
+        if (filtered.length === 0) {
+          container.innerHTML = "";
+          emptyState?.classList.remove("hidden");
+          if (query) {
+            if (emptyTitle) emptyTitle.textContent = "Nenhum item encontrado";
+            if (emptyDesc) emptyDesc.textContent = `Não encontramos "${state.searchQuery}" nos itens pendentes.`;
+          } else {
+            if (emptyTitle) emptyTitle.textContent = "Tudo comprado!";
+            if (emptyDesc) emptyDesc.textContent = "Todos os itens da lista já foram confirmados.";
+          }
+          return;
+        }
+
+        emptyState?.classList.add("hidden");
+
+        container.innerHTML = filtered.map((item) => {
+          const totalReserved = getTotalReservedQty(item.id);
+          const myReserved = getMyReservedQty(item.id);
+          const available = getAvailableToSelectQty(item);
+          const selectedQty = Math.max(1, Math.min(Math.max(1, available), state.selectedQuantities[item.id] || 1));
+          state.selectedQuantities[item.id] = selectedQty;
+
+          const hasAnyReservation = totalReserved > 0;
+          const fullyInMyCart = available === 0 && myReserved > 0;
+
+          return `
+            <article class="bg-white rounded-2xl p-4 border ${hasAnyReservation ? "border-amber-300 bg-amber-50/20" : "border-slate-200"} shadow-sm transition">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="font-extrabold text-slate-900 text-base sm:text-lg leading-snug">${escapeHtml(item.name)}</h3>
+                    ${item.isCustom ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-extrabold uppercase">Avulso</span>` : ""}
+                  </div>
+                  <p class="text-xs sm:text-sm font-semibold text-slate-500 mt-0.5">
+                    Restante: <span class="text-slate-800 font-bold">${escapeHtml(formatQuantityWithUnit(item.remainingQty, item.unit))}</span>
+                    ${item.remainingQty < item.initialQty ? `<span class="text-slate-400"> (de ${item.initialQty})</span>` : ""}
+                  </p>
+                  ${hasAnyReservation ? `
+                    <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100/90 text-amber-900 text-xs font-bold">
+                      <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                      <span>Quantidade reservada em Meu Carrinho</span>
+                    </div>
+                  ` : ""}
+                </div>
+              </div>
+
+              <div class="mt-3.5 pt-3 border-t border-slate-100">
+                ${available > 0 ? `
+                  <div class="flex items-center justify-between gap-2.5">
+                    <div class="inline-flex items-center rounded-xl border border-slate-300 bg-slate-50 p-1">
+                      <button type="button" data-step="-1" data-item-id="${escapeHtml(item.id)}" class="btn-step-qty w-9 h-9 rounded-lg bg-white border border-slate-200 font-extrabold text-slate-700 hover:bg-slate-100 active:scale-95 transition">−</button>
+                      <span class="px-3.5 font-extrabold text-sm text-slate-900 min-w-[3rem] text-center">${selectedQty}</span>
+                      <button type="button" data-step="1" data-item-id="${escapeHtml(item.id)}" class="btn-step-qty w-9 h-9 rounded-lg bg-white border border-slate-200 font-extrabold text-slate-700 hover:bg-slate-100 active:scale-95 transition">+</button>
+                    </div>
+                    <button type="button" data-reserve-id="${escapeHtml(item.id)}" class="btn-reserve-item flex-1 py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-extrabold text-sm shadow-sm active:scale-[0.99] transition">
+                      Pegar (${selectedQty})
+                    </button>
+                  </div>
+                ` : `
+                  <div class="py-2 px-3 rounded-xl bg-slate-100 text-slate-600 text-xs sm:text-sm font-bold text-center">
+                    ${fullyInMyCart ? "O total deste item foi incluído em seu carrinho" : "Reservado integralmente nos carrinhos"}
+                  </div>
+                `}
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        // Eventos dos botões de + / - e Pegar
+        container.querySelectorAll(".btn-step-qty").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-item-id");
+            const step = Number(btn.getAttribute("data-step")) || 0;
+            const item = state.items.find((it) => it.id === id);
+            if (!item) return;
+            const maxAvail = Math.max(1, getAvailableToSelectQty(item));
+            const current = state.selectedQuantities[id] || 1;
+            state.selectedQuantities[id] = Math.max(1, Math.min(maxAvail, current + step));
+            renderTodoList();
+          });
+        });
+
+        container.querySelectorAll(".btn-reserve-item").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-reserve-id");
+            const qty = state.selectedQuantities[id] || 1;
+            handleReserveItem(id, qty);
+          });
+        });
+      }
+
+      function renderCartList() {
+        const container = document.getElementById("cart-list-container");
+        const emptyState = document.getElementById("cart-empty-state");
+        const confirmPanel = document.getElementById("cart-confirm-panel");
+        const summaryUnits = document.getElementById("cart-summary-units");
+        const confirmLabel = document.getElementById("btn-confirm-label");
+        if (!container) return;
+
+        const myKey = getParticipantKey();
+        const myReservations = state.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0);
+
+        if (myReservations.length === 0) {
+          container.innerHTML = "";
+          emptyState?.classList.remove("hidden");
+          confirmPanel?.classList.add("hidden");
+          return;
+        }
+
+        emptyState?.classList.add("hidden");
+        confirmPanel?.classList.remove("hidden");
+
+        const totalUnits = myReservations.reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
+        if (summaryUnits) summaryUnits.textContent = `${totalUnits} ${totalUnits === 1 ? "unidade reservada" : "unidades reservadas"}`;
+        if (confirmLabel) confirmLabel.textContent = `Confirmar Compra (${myReservations.length} ${myReservations.length === 1 ? "item" : "itens"})`;
+
+        container.innerHTML = myReservations.map((res) => {
+          const item = state.items.find((it) => it.id === res.itemId);
+          const itemName = item ? item.name : res.itemName;
+          const unit = item ? item.unit : res.unit;
+          const unitPrice = item ? Number(item.unitPrice) || 0 : 0;
+          const subtotal = unitPrice * (Number(res.qty) || 0);
+
+          return `
+            <article class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(itemName)}</h3>
+                  <p class="text-xs sm:text-sm font-semibold text-brand-700 mt-0.5">
+                    Reservado: ${escapeHtml(formatQuantityWithUnit(res.qty, unit))}
+                  </p>
+                </div>
+                <button type="button" data-remove-res="${escapeHtml(res.id)}" class="btn-remove-res text-xs font-bold text-slate-400 hover:text-brand-600 px-2 py-1 rounded-lg hover:bg-brand-50 transition">
+                  Remover
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-100">
+                <!-- Controle de Quantidade no Carrinho -->
+                <div class="inline-flex items-center rounded-xl border border-slate-300 bg-slate-50 p-1">
+                  <button type="button" data-res-id="${escapeHtml(res.id)}" data-delta="-1" class="btn-cart-delta w-9 h-9 rounded-lg bg-white border border-slate-200 font-extrabold text-slate-700 hover:bg-slate-100 transition">−</button>
+                  <span class="px-3.5 font-extrabold text-sm text-slate-900">${res.qty}</span>
+                  <button type="button" data-res-id="${escapeHtml(res.id)}" data-delta="1" class="btn-cart-delta w-9 h-9 rounded-lg bg-white border border-slate-200 font-extrabold text-slate-700 hover:bg-slate-100 transition">+</button>
+                </div>
+
+                <!-- Valor Unitário Opcional -->
+                <div class="flex items-center gap-2">
+                  <label class="text-xs font-bold text-slate-500">Valor un. (R$):</label>
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    data-price-item-id="${escapeHtml(res.itemId)}"
+                    value="${unitPrice > 0 ? unitPrice.toFixed(2).replace(".", ",") : ""}"
+                    placeholder="0,00"
+                    class="input-unit-price w-24 px-2.5 py-1.5 rounded-xl border border-slate-300 text-right font-bold text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              ${subtotal > 0 ? `
+                <div class="text-right text-xs font-extrabold text-slate-600">
+                  Subtotal estimado: <span class="text-slate-900">${formatCurrencyBRL(subtotal)}</span>
+                </div>
+              ` : ""}
+            </article>
+          `;
+        }).join("");
+
+        container.querySelectorAll(".btn-cart-delta").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const resId = btn.getAttribute("data-res-id");
+            const delta = Number(btn.getAttribute("data-delta")) || 0;
+            handleAdjustCartQty(resId, delta);
+          });
+        });
+
+        container.querySelectorAll(".btn-remove-res").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const resId = btn.getAttribute("data-remove-res");
+            handleAdjustCartQty(resId, -99999);
+          });
+        });
+
+        container.querySelectorAll(".input-unit-price").forEach((input) => {
+          input.addEventListener("change", () => {
+            const itemId = input.getAttribute("data-price-item-id");
+            const parsed = parsePriceInput(input.value);
+            updateItemUnitPrice(itemId, parsed);
+          });
+        });
+      }
+
+      function renderBoughtList() {
+        const container = document.getElementById("bought-list-container");
+        const emptyState = document.getElementById("bought-empty-state");
+        const summaryBadge = document.getElementById("bought-summary-badge");
+        const progressBar = document.getElementById("bought-progress-bar");
+        const summarySub = document.getElementById("bought-summary-sub");
+        if (!container) return;
+
+        const progress = calculateRealProgress();
+        if (summaryBadge) summaryBadge.textContent = `${progress.formatted} concluído`;
+        if (progressBar) progressBar.style.width = progress.barWidth;
+
+        if (state.boughtHistory.length === 0) {
+          container.innerHTML = "";
+          emptyState?.classList.remove("hidden");
+          if (summarySub) summarySub.textContent = "Nenhum item confirmado até o momento.";
+          return;
+        }
+
+        emptyState?.classList.add("hidden");
+        if (summarySub) {
+          summarySub.textContent = `${progress.boughtUnits} de ${progress.totalUnits} unidades totais já foram compradas.`;
+        }
+
+        container.innerHTML = state.boughtHistory.map((entry) => {
+          const dateStr = new Date(entry.boughtAt || Date.now()).toLocaleString("pt-BR", {
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          return `
+            <article class="bg-white rounded-2xl p-3.5 border border-emerald-200/80 shadow-sm flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-extrabold shrink-0 mt-0.5">✓</div>
+                <div class="min-w-0">
+                  <h3 class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(entry.itemName)}</h3>
+                  <p class="text-xs text-slate-600 font-semibold">
+                    ${escapeHtml(formatQuantityWithUnit(entry.qty, entry.unit))} • Comprado por <strong class="text-slate-800">${escapeHtml(entry.buyerName)}</strong>
+                  </p>
+                  <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(dateStr)}</p>
+                </div>
+              </div>
+              ${Number(entry.totalPrice) > 0 ? `
+                <div class="text-right shrink-0">
+                  <span class="block font-extrabold text-sm text-emerald-700">${formatCurrencyBRL(entry.totalPrice)}</span>
+                  <span class="block text-[10px] text-slate-400">${formatCurrencyBRL(entry.unitPrice)}/un</span>
+                </div>
+              ` : ""}
+            </article>
+          `;
+        }).join("");
+      }
+
+      function renderAll() {
+        const todoCount = state.items.filter((it) => Number(it.remainingQty) > 0).length;
+        const myKey = getParticipantKey();
+        const cartCount = state.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0).length;
+        const boughtCount = state.boughtHistory.length;
+
+        const badgeTodo = document.getElementById("badge-todo");
+        const badgeCart = document.getElementById("badge-cart");
+        const badgeBought = document.getElementById("badge-bought");
+        if (badgeTodo) badgeTodo.textContent = String(todoCount);
+        if (badgeCart) badgeCart.textContent = String(cartCount);
+        if (badgeBought) badgeBought.textContent = String(boughtCount);
+
+        const progress = calculateRealProgress();
+        const globalText = document.getElementById("global-progress-text");
+        const globalBar = document.getElementById("global-progress-bar");
+        if (globalText) globalText.textContent = `${progress.formatted} concluído`;
+        if (globalBar) globalBar.style.width = progress.barWidth;
+
+        // Visão exclusiva do dono (Sidney)
+        const ownerPanel = document.getElementById("owner-total-panel");
+        const ownerAmount = document.getElementById("owner-total-amount");
+        if (ownerPanel && ownerAmount) {
+          if (isOwnerUser()) {
+            ownerPanel.classList.remove("hidden");
+            const totalHistory = state.boughtHistory.reduce((s, h) => s + (Number(h.totalPrice) || 0), 0);
+            const totalEstimatedItems = state.items.reduce((s, it) => s + ((Number(it.unitPrice) || 0) * (Number(it.initialQty) || 0)), 0);
+            ownerAmount.textContent = formatCurrencyBRL(Math.max(totalHistory, totalEstimatedItems));
+          } else {
+            ownerPanel.classList.add("hidden");
+          }
+        }
+
+        const footerSession = document.getElementById("footer-session-id");
+        if (footerSession) footerSession.textContent = state.sessionId;
+
+        renderTodoList();
+        renderCartList();
+        renderBoughtList();
+      }
+
+      // =========================================================================
+      // 11. EVENTOS GERAIS E INICIALIZAÇÃO
+      // =========================================================================
+      function bindUIEvents() {
+        // Navegação entre abas
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const tab = btn.getAttribute("data-tab");
+            if (tab) switchTab(tab);
+          });
+        });
+
+        document.querySelectorAll("[data-goto]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const target = btn.getAttribute("data-goto");
+            if (target) switchTab(target);
+          });
+        });
+
+        // Expandir/recolher formulário "Outro item..."
+        const btnToggleCustom = document.getElementById("btn-toggle-custom");
+        const formCustom = document.getElementById("form-custom-item");
+        const chevron = document.getElementById("custom-chevron");
+        if (btnToggleCustom && formCustom) {
+          btnToggleCustom.addEventListener("click", () => {
+            const isHidden = formCustom.classList.contains("hidden");
+            if (isHidden) {
+              formCustom.classList.remove("hidden");
+              if (chevron) chevron.textContent = "Fechar";
+              document.getElementById("custom-name")?.focus();
+            } else {
+              formCustom.classList.add("hidden");
+              if (chevron) chevron.textContent = "Abrir";
+            }
+          });
+          formCustom.addEventListener("submit", handleAddCustomItem);
+        }
+
+        // Busca rápida
+        const searchInput = document.getElementById("search-input");
+        const btnClearSearch = document.getElementById("btn-clear-search");
+        if (searchInput) {
+          searchInput.addEventListener("input", () => {
+            state.searchQuery = searchInput.value || "";
+            if (btnClearSearch) {
+              if (state.searchQuery.trim()) btnClearSearch.classList.remove("hidden");
+              else btnClearSearch.classList.add("hidden");
+            }
+            renderTodoList();
+          });
+        }
+        if (btnClearSearch && searchInput) {
+          btnClearSearch.addEventListener("click", () => {
+            searchInput.value = "";
+            state.searchQuery = "";
+            btnClearSearch.classList.add("hidden");
+            renderTodoList();
+          });
+        }
+
+        // Confirmar compra no carrinho
+        const btnConfirmPurchase = document.getElementById("btn-confirm-purchase");
+        if (btnConfirmPurchase) {
+          btnConfirmPurchase.addEventListener("click", handleConfirmPurchase);
+        }
+
+        // Restaurar 41 itens originais (protegido por código)
+        const btnResetList = document.getElementById("btn-reset-list");
+        if (btnResetList) {
+          btnResetList.addEventListener("click", async () => {
+            const pwd = await openCustomModal({
+              title: "Restaurar 41 Itens Originais",
+              message: "Digite a senha de administração para zerar o histórico e restaurar a lista original:",
+              confirmText: "Restaurar Lista",
+              showInput: true,
+              inputPlaceholder: "Senha...",
+              validateInput: (val) => val === EDIT_SECRET_CODE
+            });
+            if (!pwd) return;
+            const fresh = createDefaultSessionPayload(state.sessionId);
+            writeLocalSessionPayload(fresh, state.sessionId, true);
+            showToast("Lista restaurada com os 41 itens originais!", "success");
+          });
+        }
+
+        // Criar nova lista compartilhada
+        const btnNewSession = document.getElementById("btn-new-session");
+        if (btnNewSession) {
+          btnNewSession.addEventListener("click", async () => {
+            const ok = await openCustomModal({
+              title: "Criar Nova Lista Compartilhada",
+              message: "Isso abrirá uma nova sessão limpa com um novo código. Deseja continuar?",
+              confirmText: "Criar Nova Lista"
+            });
+            if (!ok) return;
+            const newCode = `REVEILLON_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+            state.sessionId = newCode;
+            safeSetStorage("reveillon_active_session_id", newCode);
+            const fresh = createDefaultSessionPayload(newCode);
+            writeLocalSessionPayload(fresh, newCode, true);
+            showToast(`Nova lista criada: ${newCode}`, "success");
+          });
+        }
+      }
+
+      async function bootstrapApp() {
+        // 1. Ativa imediatamente a tela de seleção de nome sem esperar rede
+        setupIdentityGate();
+        bindUIEvents();
+
+        // 2. Recupera sessão salva
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramSession = urlParams.get("lista");
+        const savedSession = safeGetStorage("reveillon_active_session_id");
+        state.sessionId = (paramSession || savedSession || SHARED_PERMANENT_SESSION_ID).trim();
+        safeSetStorage("reveillon_active_session_id", state.sessionId);
+
+        // 3. Carrega estado local/IndexedDB/URL imediatamente
+        let initialPayload = readLocalSessionPayloadSync(state.sessionId);
+        const idbPayload = await readFromIndexedDB(state.sessionId);
+        if (idbPayload) {
+          initialPayload = mergeSessionPayloads(initialPayload, idbPayload);
+        }
+        writeLocalSessionPayload(initialPayload, state.sessionId, false);
+
+        // 4. Sincroniza com a nuvem em segundo plano
+        updateConnectionStatus("syncing", "Sincronizando...");
+        try {
+          const cloudPayload = await fetchCloudSessionPayload(state.sessionId);
+          if (cloudPayload) {
+            const merged = mergeSessionPayloads(initialPayload, cloudPayload);
+            writeLocalSessionPayload(merged, state.sessionId, hasRealActivity(initialPayload) && !hasRealActivity(cloudPayload));
+            updateConnectionStatus("online", "Sincronizado");
+          } else {
+            if (hasRealActivity(initialPayload)) {
+              pushCloudSessionPayload(initialPayload, state.sessionId);
+            }
+            updateConnectionStatus("online", "Pronto");
+          }
+        } catch (_) {
+          updateConnectionStatus("online", "Salvo localmente");
+        }
+
+        // 5. Sincronização entre abas do mesmo navegador
+        if ("BroadcastChannel" in window) {
+          try {
+            state.broadcastChannel = new BroadcastChannel(`reveillon_channel_${state.sessionId}`);
+            state.broadcastChannel.onmessage = (event) => {
+              if (event.data && event.data.type === "SYNC_SESSION" && event.data.sessionId === state.sessionId) {
+                const current = readLocalSessionPayloadSync(state.sessionId);
+                const merged = mergeSessionPayloads(current, event.data.payload);
+                writeLocalSessionPayload(merged, state.sessionId, false);
+              }
+            };
+          } catch (_) {}
+        }
+
+        // 6. Polling periódico seguro (respeitando janela de proteção após alterações locais)
+        if (state.pollTimer) clearInterval(state.pollTimer);
+        state.pollTimer = setInterval(async () => {
+          if ((Date.now() - (state.lastLocalMutationAt || 0)) < 12000) return;
+          try {
+            const latestLocal = readLocalSessionPayloadSync(state.sessionId);
+            const latestCloud = await fetchCloudSessionPayload(state.sessionId);
+            if (latestCloud) {
+              const combined = mergeSessionPayloads(latestLocal, latestCloud);
+              const combinedJson = JSON.stringify(combined);
+              if (combinedJson !== state.lastSyncedHash) {
+                writeLocalSessionPayload(combined, state.sessionId, false);
+              }
+            }
+          } catch (_) {}
+        }, 6000);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", bootstrapApp);
+      } else {
+        bootstrapApp();
+      }
+    })();
+  </script>
+</body>
+</html>
