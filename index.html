@@ -77,10 +77,12 @@
               </span>
             </div>
             <!-- Identificador do Usuário (Somente Leitura) -->
-            <div class="mt-0.5 inline-flex items-center gap-1 text-xs text-brand-100 truncate max-w-full">
-              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
+            <div id="user-header-badge" class="mt-1 inline-flex items-center gap-1.5 text-xs text-brand-100 truncate max-w-full">
+              <span id="user-header-avatar" class="w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center shrink-0 overflow-hidden border border-white/30">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+              </span>
               <span id="user-display-name" class="font-medium truncate">Quem está comprando?</span>
             </div>
           </div>
@@ -320,13 +322,34 @@
       </p>
 
       <div id="identity-options" class="mt-4 grid grid-cols-1 gap-2">
-        <button type="button" data-identity-name="Ana" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Ana</button>
-        <button type="button" data-identity-name="Ander" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Ander</button>
-        <button type="button" data-identity-name="Cris" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Cris</button>
-        <button type="button" data-identity-name="Everton" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Everton</button>
-        <button type="button" data-identity-name="Joyce" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Joyce</button>
-        <button type="button" data-identity-name="Júnior" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Júnior</button>
-        <button type="button" data-identity-name="Sidney" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-center">Sidney</button>
+        <button type="button" data-identity-name="Ana" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Ana</span>
+        </button>
+        <button type="button" data-identity-name="Ander" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Ander</span>
+        </button>
+        <button type="button" data-identity-name="Cris" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Cris</span>
+        </button>
+        <button type="button" data-identity-name="Everton" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Everton</span>
+        </button>
+        <button type="button" data-identity-name="Joyce" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Joyce</span>
+        </button>
+        <button type="button" data-identity-name="Júnior" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Júnior</span>
+        </button>
+        <button type="button" data-identity-name="Sidney" class="identity-option-btn w-full h-11 px-4 rounded-xl border border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/50 font-bold text-sm text-slate-800 transition flex items-center justify-start gap-3">
+          <span class="avatar-slot w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-slate-200"></span>
+          <span>Sidney</span>
+        </button>
       </div>
 
       <button id="btn-confirm-identity" type="button" disabled class="mt-4 w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-sm transition">
@@ -360,12 +383,47 @@
       "use strict";
 
       // =========================================================================
-      // 1. LISTA INICIAL EXATA DOS 41 ITENS E NOMES AUTORIZADOS
+      // 1. LISTA INICIAL EXATA DOS 41 ITENS, NOMES AUTORIZADOS E AVATARES
       // =========================================================================
       const ALLOWED_USERS = ["Ana", "Ander", "Cris", "Everton", "Joyce", "Júnior", "Sidney"];
       const OWNER_USER = "Sidney";
       const SHARED_PERMANENT_SESSION_ID = "REVEILLON_UNICA_V6";
       const EDIT_SECRET_CODE = ["x", "i", "n", "g", "l", "i", "n", "g"].join("");
+
+      const USER_AVATARS = {
+        Ana: "ana.jpg",
+        Ander: "ander.jpg",
+        Cris: "cris.jpg",
+        Everton: "everton.jpg",
+        Joyce: "joyce.jpg",
+        "Júnior": "junior.jpg",
+        Sidney: "sidney.jpg"
+      };
+
+      function getAvatarUrl(name) {
+        return USER_AVATARS[name] || "";
+      }
+
+      function renderAvatarHtml(name, sizeClasses = "w-6 h-6") {
+        const cleanName = String(name || "").trim();
+        const initial = escapeHtml((cleanName[0] || "?").toUpperCase());
+        const src = getAvatarUrl(cleanName);
+        if (!src) {
+          return `<span class="${sizeClasses} rounded-full bg-slate-200 text-slate-700 font-extrabold text-[11px] inline-flex items-center justify-center shrink-0">${initial}</span>`;
+        }
+        return `
+          <span class="${sizeClasses} rounded-full bg-slate-100 text-slate-700 font-extrabold text-[11px] inline-flex items-center justify-center shrink-0 overflow-hidden relative border border-black/10">
+            <img
+              src="${escapeHtml(src)}"
+              alt="${escapeHtml(cleanName)}"
+              class="w-full h-full object-cover"
+              loading="lazy"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            />
+            <span class="hidden w-full h-full items-center justify-center">${initial}</span>
+          </span>
+        `;
+      }
 
       // Banco de Dados Permanente no Firebase Realtime Database (Google)
       const FIREBASE_RTDB_BASE_URL = "https://lista-reveillon-default-rtdb.firebaseio.com";
@@ -1041,8 +1099,17 @@
         const optionButtons = Array.from(document.querySelectorAll(".identity-option-btn"));
         const confirmBtn = document.getElementById("btn-confirm-identity");
         const displayNameEl = document.getElementById("user-display-name");
+        const headerAvatarEl = document.getElementById("user-header-avatar");
 
         if (!gateModal || !confirmBtn) return;
+
+        optionButtons.forEach((btn) => {
+          const name = btn.getAttribute("data-identity-name") || "";
+          const slot = btn.querySelector(".avatar-slot");
+          if (slot && name) {
+            slot.outerHTML = renderAvatarHtml(name, "w-7 h-7");
+          }
+        });
 
         let chosenName = "";
 
@@ -1077,6 +1144,9 @@
           state.userId = getParticipantKey();
           if (displayNameEl) {
             displayNameEl.textContent = `Comprando: ${chosenName}`;
+          }
+          if (headerAvatarEl) {
+            headerAvatarEl.outerHTML = `<span id="user-header-avatar">${renderAvatarHtml(chosenName, "w-5 h-5")}</span>`;
           }
           gateModal.classList.add("hidden");
           renderAll();
@@ -1663,9 +1733,13 @@
                 <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-extrabold shrink-0 mt-0.5">✓</div>
                 <div class="min-w-0">
                   <h3 class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(entry.itemName)}</h3>
-                  <p class="text-xs text-slate-600 font-semibold">
-                    ${escapeHtml(formatQuantityWithUnit(entry.qty, entry.unit))} • Comprado por <strong class="text-slate-800">${escapeHtml(entry.buyerName)}</strong>
-                  </p>
+                  <div class="text-xs text-slate-600 font-semibold flex items-center gap-1.5 flex-wrap mt-0.5">
+                    <span>${escapeHtml(formatQuantityWithUnit(entry.qty, entry.unit))} • Comprado por</span>
+                    <span class="inline-flex items-center gap-1.5 text-slate-800 font-bold">
+                      ${renderAvatarHtml(entry.buyerName, "w-5 h-5")}
+                      <span>${escapeHtml(entry.buyerName)}</span>
+                    </span>
+                  </div>
                   <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(dateStr)}</p>
                 </div>
               </div>
