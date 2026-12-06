@@ -364,12 +364,8 @@
       const SHARED_PERMANENT_SESSION_ID = "REVEILLON_UNICA_V6";
       const EDIT_SECRET_CODE = ["x", "i", "n", "g", "l", "i", "n", "g"].join("");
 
-      // Chaves fixas na nuvem (persistentes e compartilhadas entre dispositivos)
-      const FIXED_CLOUD_KEY_PRIMARY = "reveillon_anderson_leithardt_lista_v6_primary";
-      const FIXED_CLOUD_KEY_SECONDARY = "reveillon_anderson_leithardt_lista_v6_backup";
-      const KEYVALUE_API_BASE = "https://keyvalue.immanuel.co/api/KeyVal";
-      const JSONBLOB_API_BASE = "https://jsonblob.com/api/jsonBlob";
-      const FALLBACK_STORE_BASE = "https://api.restful-api.dev/objects";
+      // Banco de Dados Permanente no Firebase Realtime Database (Google)
+      const FIREBASE_RTDB_BASE_URL = "https://lista-reveillon-default-rtdb.firebaseio.com";
 
       const INITIAL_SHOPPING_ITEMS = [
         { name: "Açúcar", unit: "kg", qty: 1 },
@@ -416,56 +412,59 @@
       ];
 
       // =========================================================================
-      // 2. ESTADO GLOBAL DA APLICAÇÃO
+      // 2. ESTADO GLOBAL E UTILITÁRIOS DE ARMAZENAMENTO SEGURO
       // =========================================================================
-      const memoryStorageFallback = new Map();
       const state = {
-        db: null,
-        auth: null,
-        useCloud: false,
-        appId: "reveillon-lista-v2",
         sessionId: SHARED_PERMANENT_SESSION_ID,
-        userId: null,
         userName: "",
+        userId: "",
         activeTab: "todo",
         searchQuery: "",
         items: [],
         reservations: [],
         boughtHistory: [],
         selectedQuantities: {},
-        broadcastChannel: null,
-        pollTimer: null,
         lastSyncedHash: "",
         lastLocalMutationAt: 0,
-        cloudBlobId: null,
-        cloudFallbackObjectId: null,
+        isCloudVerified: false,
         cloudWriteQueue: Promise.resolve(),
-        isCloudVerified: false
+        broadcastChannel: null,
+        pollTimer: null
       };
 
-      // =========================================================================
-      // 3. UTILITÁRIOS DE ARMAZENAMENTO, FORMATO E REDE
-      // =========================================================================
+      const memoryStorageFallback = {};
+
       function safeGetStorage(key) {
         try {
           const val = window.localStorage.getItem(key);
           if (val !== null) return val;
         } catch (_) {}
-        return memoryStorageFallback.has(key) ? memoryStorageFallback.get(key) : null;
+        return Object.prototype.hasOwnProperty.call(memoryStorageFallback, key)
+          ? memoryStorageFallback[key]
+          : null;
       }
 
       function safeSetStorage(key, value) {
-        memoryStorageFallback.set(key, value);
+        memoryStorageFallback[key] = String(value);
         try {
-          window.localStorage.setItem(key, value);
+          window.localStorage.setItem(key, String(value));
         } catch (_) {}
       }
 
-      function safeRemoveStorage(key) {
-        memoryStorageFallback.delete(key);
-        try {
-          window.localStorage.removeItem(key);
-        } catch (_) {}
+      function getStorageKeyForSession(sessionId) {
+        return `reveillon_lista_state_${sessionId || SHARED_PERMANENT_SESSION_ID}`;
+      }
+
+      function getParticipantKey() {
+        return String(state.userName || "anon")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "_");
+      }
+
+      function isOwnerUser() {
+        return state.userName === OWNER_USER;
       }
 
       function escapeHtml(str) {
@@ -477,95 +476,387 @@
           .replace(/'/g, "&#39;");
       }
 
-      function normalizeUnit(unit) {
-        const clean = String(unit || "").trim();
-        return clean || "unidade";
-      }
-
-      function formatQuantityWithUnit(qty, unit) {
-        const num = Number(qty) || 0;
-        const cleanUnit = normalizeUnit(unit);
-        if (cleanUnit === "500g") return `${num} × 500g`;
-        if (cleanUnit === "pacote grande") {
-          return `${num} ${num === 1 ? "pacote grande" : "pacotes grandes"}`;
-        }
-        if (num === 1) return `1 ${cleanUnit}`;
-        const plurals = {
-          "kg": "kgs",
-          "fardinho": "fardinhos",
-          "cabeça": "cabeças",
-          "pacote": "pacotes",
-          "unidade": "unidades",
-          "pote": "potes",
-          "lata": "latas",
-          "bandeja": "bandejas",
-          "fatia": "fatias"
-        };
-        const pluralUnit = plurals[cleanUnit] || `${cleanUnit}s`;
-        return `${num} ${pluralUnit}`;
-      }
-
       function formatCurrencyBRL(value) {
         const num = Number(value) || 0;
         return num.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       }
 
       function parsePriceInput(raw) {
-        if (raw === null || raw === undefined) return 0;
-        const cleaned = String(raw)
-          .replace(/R\$/gi, "")
-          .replace(/\s+/g, "")
+        if (typeof raw === "number") return Math.max(0, raw);
+        const cleaned = String(raw || "")
+          .replace(/[^\d,.-]/g, "")
           .replace(/\./g, "")
           .replace(",", ".");
         const parsed = parseFloat(cleaned);
-        if (!Number.isFinite(parsed) || parsed < 0) return 0;
-        return Math.round(parsed * 100) / 100;
+        return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
+      }
+
+      function formatQuantityWithUnit(qty, unit) {
+        const n = Number(qty) || 0;
+        const u = String(unit || "unidade").trim();
+        if (u === "500g" || u === "kg") return `${n} ${u}`;
+        if (n === 1) return `1 ${u}`;
+        const plurals = {
+          fardinho: "fardinhos",
+          cabeça: "cabeças",
+          pacote: "pacotes",
+          unidade: "unidades",
+          pote: "potes",
+          lata: "latas",
+          bandeja: "bandejas",
+          fatia: "fatias",
+          "pacote grande": "pacotes grandes"
+        };
+        return `${n} ${plurals[u] || `${u}s`}`;
       }
 
       function parseCustomQtyAndUnit(rawInput) {
         const text = String(rawInput || "").trim();
-        if (!text) return { qty: 1, unit: "unidade" };
         const match = text.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
-        if (match) {
-          const qty = Math.max(1, Math.round(parseFloat(match[1].replace(",", ".")) || 1));
-          const unit = normalizeUnit(match[2] || "unidade");
-          return { qty, unit };
+        if (!match) return { qty: 1, unit: text || "unidade" };
+        const qty = Math.max(1, Math.round(parseFloat(match[1].replace(",", ".")) || 1));
+        const unit = (match[2] || "").trim() || "unidade";
+        return { qty, unit };
+      }
+
+      // =========================================================================
+      // 3. INDEXEDDB + URL HASH BACKUP
+      // =========================================================================
+      function openReveillonDB() {
+        return new Promise((resolve) => {
+          if (!("indexedDB" in window)) return resolve(null);
+          try {
+            const req = window.indexedDB.open("ReveillonComprasDB", 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains("sessions")) {
+                db.createObjectStore("sessions", { keyPath: "sessionId" });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function saveToIndexedDB(sessionId, payload) {
+        const db = await openReveillonDB();
+        if (!db) return;
+        try {
+          const tx = db.transaction("sessions", "readwrite");
+          tx.objectStore("sessions").put({ sessionId, payload, savedAt: Date.now() });
+        } catch (_) {}
+      }
+
+      async function readFromIndexedDB(sessionId) {
+        const db = await openReveillonDB();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction("sessions", "readonly");
+            const req = tx.objectStore("sessions").get(sessionId);
+            req.onsuccess = () => resolve(req.result ? req.result.payload : null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      function saveStateToUrlHash(payload) {
+        try {
+          if (!hasRealActivity(payload)) return;
+          const compact = {
+            i: payload.items.map((it) => [it.id, it.name, it.unit, it.initialQty, it.remainingQty, it.unitPrice || 0, it.isCustom ? 1 : 0]),
+            b: payload.boughtHistory.map((h) => [h.id, h.itemId, h.itemName, h.unit, h.qty, h.unitPrice || 0, h.totalPrice || 0, h.buyerName, h.boughtAt])
+          };
+          const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+          if (encoded.length < 16000) {
+            window.history.replaceState(null, "", `#state=${encoded}`);
+          }
+        } catch (_) {}
+      }
+
+      function readStateFromUrlHash(sessionId) {
+        try {
+          const hash = window.location.hash || "";
+          if (!hash.startsWith("#state=")) return null;
+          const encoded = hash.slice("#state=".length);
+          const jsonStr = decodeURIComponent(escape(atob(encoded)));
+          const compact = JSON.parse(jsonStr);
+          if (!compact || !Array.isArray(compact.i)) return null;
+          return normalizeSessionPayload({
+            sessionId,
+            items: compact.i.map((arr, idx) => ({
+              id: arr[0],
+              name: arr[1],
+              unit: arr[2],
+              initialQty: arr[3],
+              remainingQty: arr[4],
+              unitPrice: arr[5] || 0,
+              isCustom: Boolean(arr[6]),
+              orderIndex: idx
+            })),
+            boughtHistory: Array.isArray(compact.b)
+              ? compact.b.map((arr) => ({
+                  id: arr[0],
+                  itemId: arr[1],
+                  itemName: arr[2],
+                  unit: arr[3],
+                  qty: arr[4],
+                  unitPrice: arr[5] || 0,
+                  totalPrice: arr[6] || 0,
+                  buyerName: arr[7],
+                  boughtAt: arr[8]
+                }))
+              : [],
+            reservations: []
+          }, sessionId);
+        } catch (_) {
+          return null;
         }
-        return { qty: 1, unit: normalizeUnit(text) };
       }
 
-      function slugifyItemId(name, index) {
-        const base = String(name || "")
-          .toLowerCase()
+      // =========================================================================
+      // 4. MODELO DE DADOS, NORMALIZAÇÃO E MESCLAGEM SEGURA
+      // =========================================================================
+      function slugifyItemId(name, idx) {
+        const slug = String(name || "")
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
           .replace(/[^a-z0-9]+/g, "_")
-          .replace(/^_+|_+$/g, "");
-        return `item_${String(index).padStart(2, "0")}_${base || "produto"}`;
+          .replace(/^_|_$/g, "");
+        return `item_${idx}_${slug || "prod"}`;
       }
 
-      function getParticipantKey() {
-        const cleanName = String(state.userName || "")
-          .trim()
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-z0-9]+/g, "_");
-        return cleanName ? `user_${cleanName}` : "user_anonimo";
+      function createDefaultSessionPayload(sessionId = SHARED_PERMANENT_SESSION_ID) {
+        const items = INITIAL_SHOPPING_ITEMS.map((raw, idx) => ({
+          id: slugifyItemId(raw.name, idx),
+          name: raw.name,
+          unit: raw.unit,
+          initialQty: raw.qty,
+          remainingQty: raw.qty,
+          unitPrice: 0,
+          isCustom: false,
+          orderIndex: idx,
+          updatedAt: 0
+        }));
+        return {
+          sessionId,
+          items,
+          reservations: [],
+          boughtHistory: [],
+          updatedAt: 0
+        };
       }
 
-      function isOwnerUser() {
-        return String(state.userName || "").trim() === OWNER_USER;
+      function hasRealActivity(payload) {
+        if (!payload || !Array.isArray(payload.items)) return false;
+        if (Array.isArray(payload.boughtHistory) && payload.boughtHistory.length > 0) return true;
+        if (Array.isArray(payload.reservations) && payload.reservations.some((r) => Number(r.qty) > 0)) return true;
+        return payload.items.some(
+          (it) => it.isCustom || Number(it.remainingQty) < Number(it.initialQty) || Number(it.unitPrice) > 0
+        );
+      }
+
+      function normalizeSessionPayload(raw, sessionId = SHARED_PERMANENT_SESSION_ID) {
+        const base = createDefaultSessionPayload(sessionId);
+        if (!raw || typeof raw !== "object") return base;
+
+        const rawItems = Array.isArray(raw.items) ? raw.items : [];
+        const byId = new Map();
+        const byName = new Map();
+
+        rawItems.forEach((it) => {
+          if (!it || !it.name) return;
+          if (it.id) byId.set(it.id, it);
+          byName.set(String(it.name).trim().toLowerCase(), it);
+        });
+
+        const mergedItems = base.items.map((defItem) => {
+          const found = byId.get(defItem.id) || byName.get(defItem.name.trim().toLowerCase());
+          if (!found) return defItem;
+          const initialQty = Math.max(1, Number(found.initialQty) || defItem.initialQty);
+          const remainingQty = Math.max(0, Math.min(initialQty, Number(found.remainingQty ?? initialQty)));
+          return {
+            ...defItem,
+            initialQty,
+            remainingQty,
+            unitPrice: Math.max(0, Number(found.unitPrice) || 0),
+            updatedAt: Number(found.updatedAt) || 0
+          };
+        });
+
+        const existingIds = new Set(mergedItems.map((i) => i.id));
+        const existingNames = new Set(mergedItems.map((i) => i.name.trim().toLowerCase()));
+
+        rawItems.forEach((it) => {
+          if (!it || !it.name) return;
+          const normName = String(it.name).trim().toLowerCase();
+          if (!existingIds.has(it.id) && !existingNames.has(normName)) {
+            const initialQty = Math.max(1, Number(it.initialQty) || 1);
+            const remainingQty = Math.max(0, Math.min(initialQty, Number(it.remainingQty ?? initialQty)));
+            mergedItems.push({
+              id: it.id || `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name: String(it.name).trim(),
+              unit: String(it.unit || "unidade").trim(),
+              initialQty,
+              remainingQty,
+              unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+              isCustom: true,
+              orderIndex: mergedItems.length,
+              createdAt: Number(it.createdAt) || Date.now(),
+              updatedAt: Number(it.updatedAt) || 0
+            });
+          }
+        });
+
+        const reservations = Array.isArray(raw.reservations)
+          ? raw.reservations
+              .filter((r) => r && r.itemId && Number(r.qty) > 0)
+              .map((r) => ({
+                id: r.id || `res_${r.itemId}_${r.participantKey || "anon"}`,
+                itemId: r.itemId,
+                itemName: r.itemName || "",
+                unit: r.unit || "unidade",
+                qty: Math.max(1, Number(r.qty) || 1),
+                participantKey: r.participantKey || "anon",
+                participantName: r.participantName || "Participante",
+                updatedAt: Number(r.updatedAt) || 0
+              }))
+          : [];
+
+        const boughtHistory = Array.isArray(raw.boughtHistory)
+          ? raw.boughtHistory
+              .filter((h) => h && h.itemName && Number(h.qty) > 0)
+              .map((h) => ({
+                id: h.id || `bought_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                itemId: h.itemId || "",
+                itemName: h.itemName,
+                unit: h.unit || "unidade",
+                qty: Math.max(1, Number(h.qty) || 1),
+                unitPrice: Math.max(0, Number(h.unitPrice) || 0),
+                totalPrice: Math.max(0, Number(h.totalPrice) || 0),
+                buyerName: h.buyerName || "Participante",
+                boughtAt: Number(h.boughtAt) || Date.now()
+              }))
+          : [];
+
+        return {
+          sessionId,
+          items: mergedItems,
+          reservations,
+          boughtHistory,
+          updatedAt: Number(raw.updatedAt) || 0
+        };
+      }
+
+      function mergeSessionPayloads(localRaw, remoteRaw) {
+        const local = normalizeSessionPayload(localRaw, state.sessionId);
+        const remote = normalizeSessionPayload(remoteRaw, state.sessionId);
+
+        if (!hasRealActivity(remote)) return local;
+        if (!hasRealActivity(local)) return remote;
+
+        const itemMap = new Map();
+        local.items.forEach((it) => itemMap.set(it.id, { ...it }));
+
+        remote.items.forEach((rIt) => {
+          const lIt = itemMap.get(rIt.id);
+          if (!lIt) {
+            itemMap.set(rIt.id, { ...rIt });
+          } else {
+            itemMap.set(rIt.id, {
+              ...lIt,
+              initialQty: Math.max(lIt.initialQty, rIt.initialQty),
+              remainingQty: Math.min(lIt.remainingQty, rIt.remainingQty),
+              unitPrice: (Number(rIt.updatedAt) || 0) > (Number(lIt.updatedAt) || 0)
+                ? (rIt.unitPrice || lIt.unitPrice)
+                : (lIt.unitPrice || rIt.unitPrice),
+              updatedAt: Math.max(Number(lIt.updatedAt) || 0, Number(rIt.updatedAt) || 0)
+            });
+          }
+        });
+
+        const historyMap = new Map();
+        [...local.boughtHistory, ...remote.boughtHistory].forEach((entry) => {
+          if (entry && entry.id && !historyMap.has(entry.id)) {
+            historyMap.set(entry.id, entry);
+          }
+        });
+        const mergedHistory = Array.from(historyMap.values()).sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
+
+        const myKey = getParticipantKey();
+        const resMap = new Map();
+        remote.reservations.forEach((r) => {
+          if (r.participantKey !== myKey) {
+            resMap.set(r.id, { ...r });
+          }
+        });
+        local.reservations.forEach((r) => {
+          if (r.participantKey === myKey || !resMap.has(r.id)) {
+            resMap.set(r.id, { ...r });
+          }
+        });
+
+        const mergedReservations = Array.from(resMap.values()).filter((r) => {
+          const item = itemMap.get(r.itemId);
+          return item && Number(item.remainingQty) > 0 && Number(r.qty) > 0;
+        });
+
+        return {
+          sessionId: state.sessionId,
+          items: Array.from(itemMap.values()),
+          reservations: mergedReservations,
+          boughtHistory: mergedHistory,
+          updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
+        };
+      }
+
+      function readLocalSessionPayloadSync(sessionId = state.sessionId) {
+        const raw = safeGetStorage(getStorageKeyForSession(sessionId));
+        let localParsed = null;
+        if (raw) {
+          try {
+            localParsed = normalizeSessionPayload(JSON.parse(raw), sessionId);
+          } catch (_) {}
+        }
+        const hashParsed = readStateFromUrlHash(sessionId);
+        if (localParsed && hashParsed) return mergeSessionPayloads(localParsed, hashParsed);
+        if (localParsed) return localParsed;
+        if (hashParsed) return hashParsed;
+        return createDefaultSessionPayload(sessionId);
+      }
+
+      // =========================================================================
+      // 5. FEEDBACK VISUAL (STATUS DE CONEXÃO, TOASTS E MODAL CUSTOMIZADO)
+      // =========================================================================
+      function updateConnectionStatus(status, label) {
+        const dot = document.getElementById("connection-dot");
+        const text = document.getElementById("connection-text");
+        if (text && label) text.textContent = label;
+        if (!dot) return;
+        dot.className = "w-2 h-2 rounded-full";
+        if (status === "online") {
+          dot.classList.add("bg-emerald-400");
+        } else if (status === "syncing") {
+          dot.classList.add("bg-amber-400", "animate-pulse");
+        } else {
+          dot.classList.add("bg-rose-400");
+        }
       }
 
       function showToast(message, type = "info") {
         const container = document.getElementById("toast-container");
         if (!container) return;
         const colors = {
-          info: "bg-slate-900 text-white border-slate-700",
           success: "bg-emerald-700 text-white border-emerald-500",
           warning: "bg-amber-600 text-white border-amber-400",
-          error: "bg-brand-700 text-white border-brand-500"
+          error: "bg-brand-700 text-white border-brand-500",
+          info: "bg-slate-900 text-white border-slate-700"
         };
         const toast = document.createElement("div");
         toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-bold animate-slide-up ${colors[type] || colors.info}`;
@@ -578,425 +869,83 @@
         }, 3200);
       }
 
-      function updateConnectionStatus(status, label) {
-        const dot = document.getElementById("connection-dot");
-        const text = document.getElementById("connection-text");
-        if (!dot || !text) return;
-        text.textContent = label;
-        dot.className = "w-2 h-2 rounded-full";
-        if (status === "online") {
-          dot.classList.add("bg-emerald-400");
-        } else if (status === "syncing") {
-          dot.classList.add("bg-amber-400", "animate-pulse");
-        } else {
-          dot.classList.add("bg-rose-300");
-        }
-      }
-
-      // =========================================================================
-      // 4. MODAL CUSTOMIZADO (SEM ALERT / CONFIRM NATIVOS)
-      // =========================================================================
-      function openCustomModal({ title, message, confirmText = "Confirmar", cancelText = "Cancelar", showInput = false, inputPlaceholder = "", validateInput = null }) {
+      function openCustomModal({
+        title,
+        message,
+        confirmText = "Confirmar",
+        cancelText = "Cancelar",
+        showInput = false,
+        inputPlaceholder = "",
+        validateInput = null
+      }) {
         return new Promise((resolve) => {
           const modal = document.getElementById("app-modal");
           const titleEl = document.getElementById("modal-title");
           const msgEl = document.getElementById("modal-message");
           const inputWrap = document.getElementById("modal-input-wrapper");
           const inputEl = document.getElementById("modal-input");
-          const errEl = document.getElementById("modal-input-error");
-          const btnConfirm = document.getElementById("modal-confirm");
-          const btnCancel = document.getElementById("modal-cancel");
+          const errorEl = document.getElementById("modal-input-error");
+          const cancelBtn = document.getElementById("modal-cancel");
+          const confirmBtn = document.getElementById("modal-confirm");
 
-          titleEl.textContent = title;
-          msgEl.textContent = message;
-          btnConfirm.textContent = confirmText;
-          btnCancel.textContent = cancelText;
-          errEl.classList.add("hidden");
+          if (!modal || !confirmBtn || !cancelBtn) return resolve(false);
+
+          titleEl.textContent = title || "";
+          msgEl.textContent = message || "";
+          confirmBtn.textContent = confirmText;
+          cancelBtn.textContent = cancelText;
+          errorEl?.classList.add("hidden");
 
           if (showInput) {
-            inputWrap.classList.remove("hidden");
+            inputWrap?.classList.remove("hidden");
             inputEl.value = "";
             inputEl.placeholder = inputPlaceholder;
           } else {
-            inputWrap.classList.add("hidden");
-            inputEl.value = "";
+            inputWrap?.classList.add("hidden");
           }
 
           modal.classList.remove("hidden");
-          if (showInput) {
-            setTimeout(() => inputEl.focus(), 50);
-          }
+          if (showInput) setTimeout(() => inputEl.focus(), 50);
 
-          const cleanup = () => {
+          const cleanup = (result) => {
             modal.classList.add("hidden");
-            btnConfirm.onclick = null;
-            btnCancel.onclick = null;
+            confirmBtn.onclick = null;
+            cancelBtn.onclick = null;
             inputEl.onkeydown = null;
+            resolve(result);
           };
 
-          btnCancel.onclick = () => {
-            cleanup();
-            resolve(null);
-          };
+          cancelBtn.onclick = () => cleanup(false);
 
-          const submitHandler = () => {
-            if (showInput) {
-              const val = inputEl.value.trim();
-              if (typeof validateInput === "function" && !validateInput(val)) {
-                errEl.classList.remove("hidden");
-                inputEl.focus();
-                return;
-              }
-              cleanup();
-              resolve(val);
-            } else {
-              cleanup();
-              resolve(true);
+          confirmBtn.onclick = () => {
+            if (!showInput) return cleanup(true);
+            const val = inputEl.value || "";
+            if (typeof validateInput === "function" && !validateInput(val)) {
+              errorEl?.classList.remove("hidden");
+              inputEl.focus();
+              return;
             }
+            cleanup(val);
           };
 
-          btnConfirm.onclick = submitHandler;
           inputEl.onkeydown = (e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              submitHandler();
+              confirmBtn.click();
             }
           };
         });
       }
 
       // =========================================================================
-      // 5. ESTRUTURA E PERSISTÊNCIA MULTI-CAMADA (LOCAL + URL HASH + NUVEM)
+      // 6. SINCRONIZAÇÃO REMOTA PERMANENTE (FIREBASE REALTIME DATABASE)
       // =========================================================================
-      function createDefaultItemsList() {
-        const now = Date.now();
-        return INITIAL_SHOPPING_ITEMS.map((item, idx) => ({
-          id: slugifyItemId(item.name, idx + 1),
-          name: item.name,
-          unit: normalizeUnit(item.unit),
-          initialQty: Number(item.qty) || 1,
-          remainingQty: Number(item.qty) || 1,
-          unitPrice: 0,
-          isCustom: false,
-          orderIndex: idx,
-          createdAt: now,
-          updatedAt: now
-        }));
-      }
-
-      function createDefaultSessionPayload(sessionId = SHARED_PERMANENT_SESSION_ID) {
-        return {
-          sessionId,
-          version: 6,
-          updatedAt: Date.now(),
-          items: createDefaultItemsList(),
-          reservations: [],
-          boughtHistory: []
-        };
-      }
-
-      function normalizeSessionPayload(raw, sessionId = SHARED_PERMANENT_SESSION_ID) {
-        const fallback = createDefaultSessionPayload(sessionId);
-        if (!raw || typeof raw !== "object") return fallback;
-
-        const rawItems = Array.isArray(raw.items) && raw.items.length > 0 ? raw.items : fallback.items;
-        const normalizedItems = rawItems.map((it, idx) => {
-          const initialQty = Math.max(1, Number(it.initialQty ?? it.qty) || 1);
-          const rawRem = it.remainingQty !== undefined ? Number(it.remainingQty) : initialQty;
-          const remainingQty = Math.max(0, Math.min(initialQty, Number.isFinite(rawRem) ? rawRem : initialQty));
-          return {
-            id: String(it.id || slugifyItemId(it.name, idx + 1)),
-            name: String(it.name || `Item ${idx + 1}`).trim(),
-            unit: normalizeUnit(it.unit),
-            initialQty,
-            remainingQty,
-            unitPrice: Math.max(0, Number(it.unitPrice) || 0),
-            isCustom: Boolean(it.isCustom),
-            orderIndex: Number.isFinite(Number(it.orderIndex)) ? Number(it.orderIndex) : idx,
-            createdAt: Number(it.createdAt) || Date.now(),
-            updatedAt: Number(it.updatedAt) || Date.now()
-          };
-        });
-
-        const validItemIds = new Set(normalizedItems.map((i) => i.id));
-        const normalizedReservations = (Array.isArray(raw.reservations) ? raw.reservations : [])
-          .filter((r) => r && r.itemId && validItemIds.has(r.itemId) && Number(r.qty) > 0)
-          .map((r) => ({
-            id: String(r.id || `res_${r.itemId}_${r.participantKey || "user"}`),
-            itemId: String(r.itemId),
-            itemName: String(r.itemName || ""),
-            unit: normalizeUnit(r.unit),
-            qty: Math.max(1, Number(r.qty) || 1),
-            participantKey: String(r.participantKey || "user_anonimo"),
-            participantName: String(r.participantName || "Participante"),
-            updatedAt: Number(r.updatedAt) || Date.now()
-          }));
-
-        const normalizedHistory = (Array.isArray(raw.boughtHistory) ? raw.boughtHistory : [])
-          .filter((h) => h && h.itemName && Number(h.qty) > 0)
-          .map((h, idx) => ({
-            id: String(h.id || `bought_${idx}_${Date.now()}`),
-            itemId: String(h.itemId || ""),
-            itemName: String(h.itemName),
-            unit: normalizeUnit(h.unit),
-            qty: Math.max(1, Number(h.qty) || 1),
-            unitPrice: Math.max(0, Number(h.unitPrice) || 0),
-            totalPrice: Math.max(0, Number(h.totalPrice) || 0),
-            buyerName: String(h.buyerName || "Participante"),
-            boughtAt: Number(h.boughtAt) || Date.now()
-          }));
-
-        return {
-          sessionId: String(raw.sessionId || sessionId),
-          version: 6,
-          updatedAt: Number(raw.updatedAt) || Date.now(),
-          items: normalizedItems,
-          reservations: normalizedReservations,
-          boughtHistory: normalizedHistory
-        };
-      }
-
-      function hasRealActivity(payload) {
-        if (!payload || typeof payload !== "object") return false;
-        if (Array.isArray(payload.boughtHistory) && payload.boughtHistory.length > 0) return true;
-        if (Array.isArray(payload.reservations) && payload.reservations.length > 0) return true;
-        if (Array.isArray(payload.items)) {
-          return payload.items.some((it) => it.isCustom || Number(it.remainingQty) < Number(it.initialQty) || Number(it.unitPrice) > 0);
-        }
-        return false;
-      }
-
-      function getStorageKeyForSession(sessionId) {
-        return `reveillon_session_data_${sessionId}`;
-      }
-
-      // IndexedDB Backup para persistência durável no navegador
-      function openBackupDB() {
-        return new Promise((resolve) => {
-          if (!window.indexedDB) {
-            resolve(null);
-            return;
-          }
-          try {
-            const req = window.indexedDB.open("ReveillonListaDB", 1);
-            req.onupgradeneeded = () => {
-              const db = req.result;
-              if (!db.objectStoreNames.contains("sessions")) {
-                db.createObjectStore("sessions");
-              }
-            };
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => resolve(null);
-          } catch (_) {
-            resolve(null);
-          }
-        });
-      }
-
-      async function saveToIndexedDB(sessionId, payload) {
-        const db = await openBackupDB();
-        if (!db) return;
-        try {
-          const tx = db.transaction("sessions", "readwrite");
-          tx.objectStore("sessions").put(payload, sessionId);
-        } catch (_) {}
-      }
-
-      async function readFromIndexedDB(sessionId) {
-        const db = await openBackupDB();
-        if (!db) return null;
-        return new Promise((resolve) => {
-          try {
-            const tx = db.transaction("sessions", "readonly");
-            const req = tx.objectStore("sessions").get(sessionId);
-            req.onsuccess = () => resolve(req.result || null);
-            req.onerror = () => resolve(null);
-          } catch (_) {
-            resolve(null);
-          }
-        });
-      }
-
-      // Backup compacto no hash da URL (apenas delta de compras/itens extras/preços)
-      function saveStateToUrlHash(payload) {
-        try {
-          if (!hasRealActivity(payload)) return;
-          const compact = {
-            s: payload.sessionId,
-            u: payload.updatedAt,
-            i: payload.items
-              .filter((it) => it.isCustom || it.remainingQty !== it.initialQty || it.unitPrice > 0)
-              .map((it) => [it.id, it.name, it.unit, it.initialQty, it.remainingQty, it.unitPrice, it.isCustom ? 1 : 0]),
-            h: payload.boughtHistory.slice(0, 120).map((h) => [h.id, h.itemId, h.itemName, h.unit, h.qty, h.unitPrice, h.totalPrice, h.buyerName, h.boughtAt])
-          };
-          const jsonStr = JSON.stringify(compact);
-          if (jsonStr.length > 6000) return;
-          const encoded = btoa(unescape(encodeURIComponent(jsonStr)));
-          if (window.history && window.history.replaceState) {
-            window.history.replaceState(null, "", `#state=${encoded}`);
-          }
-        } catch (_) {}
-      }
-
-      function readStateFromUrlHash(sessionId) {
-        try {
-          const hash = String(window.location.hash || "");
-          const match = hash.match(/state=([A-Za-z0-9+/=]+)/);
-          if (!match) return null;
-          const jsonStr = decodeURIComponent(escape(atob(match[1])));
-          const compact = JSON.parse(jsonStr);
-          if (!compact || compact.s !== sessionId) return null;
-
-          const base = createDefaultSessionPayload(sessionId);
-          const itemMap = new Map(base.items.map((it) => [it.id, it]));
-
-          if (Array.isArray(compact.i)) {
-            compact.i.forEach((arr, idx) => {
-              if (!Array.isArray(arr) || arr.length < 7) return;
-              const [id, name, unit, initialQty, remainingQty, unitPrice, isCustom] = arr;
-              itemMap.set(id, {
-                id,
-                name,
-                unit: normalizeUnit(unit),
-                initialQty: Number(initialQty) || 1,
-                remainingQty: Math.max(0, Number(remainingQty) || 0),
-                unitPrice: Number(unitPrice) || 0,
-                isCustom: Boolean(isCustom),
-                orderIndex: base.items.length + idx,
-                createdAt: Number(compact.u) || Date.now(),
-                updatedAt: Number(compact.u) || Date.now()
-              });
-            });
-          }
-
-          base.items = Array.from(itemMap.values());
-          base.updatedAt = Number(compact.u) || Date.now();
-          if (Array.isArray(compact.h)) {
-            base.boughtHistory = compact.h.map((arr) => ({
-              id: arr[0],
-              itemId: arr[1],
-              itemName: arr[2],
-              unit: normalizeUnit(arr[3]),
-              qty: Number(arr[4]) || 1,
-              unitPrice: Number(arr[5]) || 0,
-              totalPrice: Number(arr[6]) || 0,
-              buyerName: arr[7] || "Participante",
-              boughtAt: Number(arr[8]) || Date.now()
-            }));
-          }
-          return base;
-        } catch (_) {
-          return null;
-        }
-      }
-
-      function readLocalSessionPayloadSync(sessionId = state.sessionId) {
-        const raw = safeGetStorage(getStorageKeyForSession(sessionId));
-        if (raw) {
-          try {
-            return normalizeSessionPayload(JSON.parse(raw), sessionId);
-          } catch (_) {}
-        }
-        const fromHash = readStateFromUrlHash(sessionId);
-        if (fromHash) return normalizeSessionPayload(fromHash, sessionId);
-        return createDefaultSessionPayload(sessionId);
-      }
-
-      function mergeSessionPayloads(basePayload, incomingPayload) {
-        if (!incomingPayload) return normalizeSessionPayload(basePayload, state.sessionId);
-        if (!basePayload) return normalizeSessionPayload(incomingPayload, state.sessionId);
-
-        const base = normalizeSessionPayload(basePayload, state.sessionId);
-        const inc = normalizeSessionPayload(incomingPayload, state.sessionId);
-
-        // Nunca deixa um payload zerado apagar dados reais já gravados
-        if (hasRealActivity(base) && !hasRealActivity(inc)) {
-          return base;
-        }
-        if (!hasRealActivity(base) && hasRealActivity(inc)) {
-          return inc;
-        }
-
-        const itemMap = new Map();
-        base.items.forEach((it) => itemMap.set(it.id, { ...it }));
-
-        inc.items.forEach((incIt) => {
-          const existing = itemMap.get(incIt.id);
-          if (!existing) {
-            itemMap.set(incIt.id, { ...incIt });
-          } else {
-            // O menor saldo restante prevalece (evita desfazer compras confirmadas), e o preço mais recente prevalece
-            const minRemaining = Math.min(Number(existing.remainingQty), Number(incIt.remainingQty));
-            const maxInitial = Math.max(Number(existing.initialQty), Number(incIt.initialQty));
-            const useIncMeta = (Number(incIt.updatedAt) || 0) >= (Number(existing.updatedAt) || 0);
-            itemMap.set(incIt.id, {
-              ...existing,
-              initialQty: maxInitial,
-              remainingQty: Math.max(0, Math.min(maxInitial, minRemaining)),
-              unitPrice: useIncMeta && Number(incIt.unitPrice) > 0 ? Number(incIt.unitPrice) : (Number(existing.unitPrice) || Number(incIt.unitPrice) || 0),
-              updatedAt: Math.max(Number(existing.updatedAt) || 0, Number(incIt.updatedAt) || 0)
-            });
-          }
-        });
-
-        const mergedItems = Array.from(itemMap.values());
-        const baseRes = Array.isArray(base.reservations) ? base.reservations : [];
-        const incRes = Array.isArray(inc.reservations) ? inc.reservations : [];
-        const resMap = new Map();
-
-        // Se o usuário acabou de mexer no carrinho (< 15s), protege as reservas locais contra sobrescrita por polling atrasado
-        const preferLocalReservations = (Date.now() - (state.lastLocalMutationAt || 0)) < 15000;
-        if (preferLocalReservations) {
-          incRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
-          baseRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
-          const localIds = new Set(baseRes.map((r) => r && r.id).filter(Boolean));
-          const myKey = getParticipantKey();
-          for (const [id, r] of resMap.entries()) {
-            if (r && r.participantKey === myKey && !localIds.has(id)) {
-              resMap.delete(id);
-            }
-          }
-        } else {
-          baseRes.forEach((r) => { if (r && r.id) resMap.set(r.id, { ...r }); });
-          incRes.forEach((r) => {
-            if (!r || !r.id) return;
-            const prev = resMap.get(r.id);
-            if (!prev || (Number(r.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
-              resMap.set(r.id, { ...r });
-            }
-          });
-        }
-
-        const mergedReservations = Array.from(resMap.values()).filter((r) => {
-          const it = itemMap.get(r.itemId);
-          return it && Number(it.remainingQty) > 0 && Number(r.qty) > 0;
-        });
-
-        // União deduplicada do histórico de comprados
-        const historyMap = new Map();
-        base.boughtHistory.forEach((h) => { if (h && h.id) historyMap.set(h.id, { ...h }); });
-        inc.boughtHistory.forEach((h) => { if (h && h.id && !historyMap.has(h.id)) historyMap.set(h.id, { ...h }); });
-        const mergedHistory = Array.from(historyMap.values()).sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
-
-        return {
-          sessionId: inc.sessionId || base.sessionId,
-          version: 6,
-          updatedAt: Math.max(Number(base.updatedAt) || 0, Number(inc.updatedAt) || 0),
-          items: mergedItems,
-          reservations: mergedReservations,
-          boughtHistory: mergedHistory
-        };
-      }
-
-      // =========================================================================
-      // 6. SINCRONIZAÇÃO REMOTA PERMANENTE (MÚLTIPLOS SERVIDORES REST)
-      // =========================================================================
-      function getCloudKeyForSession(sessionId, suffix = "primary") {
+      function getFirebaseSessionUrl(sessionId) {
         const clean = String(sessionId || SHARED_PERMANENT_SESSION_ID).replace(/[^a-zA-Z0-9_-]/g, "_");
-        return `${suffix === "primary" ? FIXED_CLOUD_KEY_PRIMARY : FIXED_CLOUD_KEY_SECONDARY}_${clean}`;
+        return `${FIREBASE_RTDB_BASE_URL}/acesso_${EDIT_SECRET_CODE}/listas/${encodeURIComponent(clean)}.json`;
       }
 
-      async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+      async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
@@ -1008,71 +957,22 @@
       }
 
       async function fetchCloudSessionPayload(sessionId = state.sessionId) {
-        const keyPrimary = getCloudKeyForSession(sessionId, "primary");
-        const keySecondary = getCloudKeyForSession(sessionId, "secondary");
+        try {
+          const res = await fetchWithTimeout(getFirebaseSessionUrl(sessionId), {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+          }, 5000);
 
-        // Tentativa 1: KeyValue Store fixo (Primário e Secundário)
-        for (const key of [keyPrimary, keySecondary]) {
-          try {
-            const res = await fetchWithTimeout(`${KEYVALUE_API_BASE}/GetValue/${encodeURIComponent(key)}`, {
-              method: "GET",
-              cache: "no-store"
-            }, 4000);
-            if (res.ok) {
-              let rawText = await res.text();
-              if (rawText && rawText !== '""' && rawText !== "null") {
-                let parsed = JSON.parse(rawText);
-                if (typeof parsed === "string") parsed = JSON.parse(parsed);
-                if (parsed && typeof parsed === "object" && Array.isArray(parsed.items)) {
-                  state.isCloudVerified = true;
-                  updateConnectionStatus("online", "Sincronizado");
-                  return normalizeSessionPayload(parsed, sessionId);
-                }
-              }
+          if (res.ok) {
+            const parsed = await res.json();
+            if (parsed && typeof parsed === "object" && Array.isArray(parsed.items)) {
+              state.isCloudVerified = true;
+              updateConnectionStatus("online", "Firebase Ao Vivo");
+              return normalizeSessionPayload(parsed, sessionId);
             }
-          } catch (_) {}
-        }
-
-        // Tentativa 2: JSONBlob salvo localmente se existir
-        const savedBlobId = state.cloudBlobId || safeGetStorage(`reveillon_blob_id_${sessionId}`);
-        if (savedBlobId) {
-          try {
-            const res = await fetchWithTimeout(`${JSONBLOB_API_BASE}/${encodeURIComponent(savedBlobId)}`, {
-              method: "GET",
-              headers: { "Accept": "application/json" },
-              cache: "no-store"
-            }, 4000);
-            if (res.ok) {
-              const parsed = await res.json();
-              if (parsed && Array.isArray(parsed.items)) {
-                state.cloudBlobId = savedBlobId;
-                state.isCloudVerified = true;
-                updateConnectionStatus("online", "Sincronizado");
-                return normalizeSessionPayload(parsed, sessionId);
-              }
-            }
-          } catch (_) {}
-        }
-
-        // Tentativa 3: Restful-api.dev objeto salvo localmente se existir
-        const savedObjId = state.cloudFallbackObjectId || safeGetStorage(`reveillon_rest_obj_${sessionId}`);
-        if (savedObjId) {
-          try {
-            const res = await fetchWithTimeout(`${FALLBACK_STORE_BASE}/${encodeURIComponent(savedObjId)}`, {
-              method: "GET",
-              cache: "no-store"
-            }, 4000);
-            if (res.ok) {
-              const wrapper = await res.json();
-              if (wrapper && wrapper.data && Array.isArray(wrapper.data.items)) {
-                state.cloudFallbackObjectId = savedObjId;
-                state.isCloudVerified = true;
-                updateConnectionStatus("online", "Sincronizado");
-                return normalizeSessionPayload(wrapper.data, sessionId);
-              }
-            }
-          } catch (_) {}
-        }
+          }
+        } catch (_) {}
 
         return null;
       }
@@ -1081,82 +981,20 @@
         const snapshot = normalizeSessionPayload(payload, sessionId);
         state.cloudWriteQueue = state.cloudWriteQueue.then(async () => {
           updateConnectionStatus("syncing", "Salvando...");
-          let savedAnywhere = false;
-          const serialized = JSON.stringify(snapshot);
-          const keyPrimary = getCloudKeyForSession(sessionId, "primary");
-          const keySecondary = getCloudKeyForSession(sessionId, "secondary");
-
-          // 1. Grava nas duas chaves fixas do KeyValue Store
-          for (const key of [keyPrimary, keySecondary]) {
-            try {
-              const res = await fetchWithTimeout(
-                `${KEYVALUE_API_BASE}/UpdateValue/${encodeURIComponent(key)}/${encodeURIComponent(serialized)}`,
-                { method: "POST" },
-                5000
-              );
-              if (res.ok) savedAnywhere = true;
-            } catch (_) {}
-          }
-
-          // 2. Espelha no JSONBlob
           try {
-            const existingBlobId = state.cloudBlobId || safeGetStorage(`reveillon_blob_id_${sessionId}`);
-            if (existingBlobId) {
-              const putRes = await fetchWithTimeout(`${JSONBLOB_API_BASE}/${encodeURIComponent(existingBlobId)}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                body: serialized
-              }, 4500);
-              if (putRes.ok) savedAnywhere = true;
-            } else {
-              const postRes = await fetchWithTimeout(JSONBLOB_API_BASE, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                body: serialized
-              }, 4500);
-              if (postRes.ok) {
-                const loc = postRes.headers.get("Location") || postRes.headers.get("X-jsonblob") || "";
-                const idMatch = loc.split("/").pop();
-                if (idMatch) {
-                  state.cloudBlobId = idMatch;
-                  safeSetStorage(`reveillon_blob_id_${sessionId}`, idMatch);
-                  savedAnywhere = true;
-                }
-              }
-            }
-          } catch (_) {}
+            const res = await fetchWithTimeout(getFirebaseSessionUrl(sessionId), {
+              method: "PUT",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify(snapshot)
+            }, 6000);
 
-          // 3. Espelha no restful-api.dev
-          try {
-            const existingObjId = state.cloudFallbackObjectId || safeGetStorage(`reveillon_rest_obj_${sessionId}`);
-            if (existingObjId) {
-              const putObj = await fetchWithTimeout(`${FALLBACK_STORE_BASE}/${encodeURIComponent(existingObjId)}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: `reveillon_${sessionId}`, data: snapshot })
-              }, 4500);
-              if (putObj.ok) savedAnywhere = true;
+            if (res.ok) {
+              state.isCloudVerified = true;
+              updateConnectionStatus("online", "Salvo no Firebase");
             } else {
-              const postObj = await fetchWithTimeout(FALLBACK_STORE_BASE, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: `reveillon_${sessionId}`, data: snapshot })
-              }, 4500);
-              if (postObj.ok) {
-                const created = await postObj.json();
-                if (created && created.id) {
-                  state.cloudFallbackObjectId = created.id;
-                  safeSetStorage(`reveillon_rest_obj_${sessionId}`, created.id);
-                  savedAnywhere = true;
-                }
-              }
+              updateConnectionStatus("offline", "Verifique Regras Firebase");
             }
-          } catch (_) {}
-
-          if (savedAnywhere) {
-            state.isCloudVerified = true;
-            updateConnectionStatus("online", "Salvo na nuvem");
-          } else {
+          } catch (_) {
             updateConnectionStatus("online", "Salvo localmente");
           }
         }).catch(() => {
