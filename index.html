@@ -918,17 +918,28 @@
           if (!entry || !entry.id) return;
           const existing = historyMap.get(entry.id);
           if (!existing) {
-            historyMap.set(entry.id, { ...entry });
-          } else {
-            const bestUnitPrice = Math.max(Number(existing.unitPrice) || 0, Number(entry.unitPrice) || 0);
-            const bestQty = Math.max(Number(existing.qty) || 1, Number(entry.qty) || 1);
-            const bestTotal = Math.round(bestUnitPrice * bestQty * 100) / 100;
+            const qty = Math.max(1, Number(entry.qty) || 1);
+            const unitPrice = Math.max(0, Number(entry.unitPrice) || 0);
             historyMap.set(entry.id, {
-              ...existing,
               ...entry,
-              qty: bestQty,
-              unitPrice: bestUnitPrice,
-              totalPrice: bestTotal
+              qty,
+              unitPrice,
+              totalPrice: Math.round(unitPrice * qty * 100) / 100
+            });
+          } else {
+            const preferred = (Number(entry.boughtAt) || 0) >= (Number(existing.boughtAt) || 0) ? entry : existing;
+            const fallback = preferred === entry ? existing : entry;
+            const qty = Math.max(1, Number(preferred.qty ?? fallback.qty) || 1);
+            const unitPrice = (Number(preferred.unitPrice) || 0) > 0
+              ? Number(preferred.unitPrice)
+              : Math.max(0, Number(fallback.unitPrice) || 0);
+            const totalPrice = Math.round(unitPrice * qty * 100) / 100;
+            historyMap.set(entry.id, {
+              ...fallback,
+              ...preferred,
+              qty,
+              unitPrice,
+              totalPrice
             });
           }
         });
@@ -970,9 +981,10 @@
           } catch (_) {}
         }
         const hashParsed = readStateFromUrlHash(sessionId);
-        if (localParsed && hashParsed) return mergeSessionPayloads(localParsed, hashParsed);
+        if (hashParsed && hasRealActivity(hashParsed)) {
+          return localParsed ? mergeSessionPayloads(hashParsed, localParsed) : hashParsed;
+        }
         if (localParsed) return localParsed;
-        if (hashParsed) return hashParsed;
         return createDefaultSessionPayload(sessionId);
       }
 
@@ -2305,10 +2317,14 @@
         });
 
         // Carregamento inicial (Local + IndexedDB + Firebase)
+        const urlHashPayload = readStateFromUrlHash(state.sessionId);
         let initialPayload = readLocalSessionPayloadSync(state.sessionId);
         const idbPayload = await readFromIndexedDB(state.sessionId);
-        if (idbPayload) {
+        if (idbPayload && !urlHashPayload) {
           initialPayload = mergeSessionPayloads(initialPayload, idbPayload);
+        }
+        if (urlHashPayload && hasRealActivity(urlHashPayload)) {
+          initialPayload = urlHashPayload;
         }
         writeLocalSessionPayload(initialPayload, state.sessionId, false);
 
@@ -2316,7 +2332,10 @@
         updateConnectionStatus("syncing", "Sincronizando...");
         try {
           const cloudPayload = await fetchCloudSessionPayload(state.sessionId);
-          if (cloudPayload) {
+          if (urlHashPayload && hasRealActivity(urlHashPayload)) {
+            writeLocalSessionPayload(urlHashPayload, state.sessionId, true);
+            updateConnectionStatus("online", "Sincronizado");
+          } else if (cloudPayload) {
             const merged = mergeSessionPayloads(initialPayload, cloudPayload);
             const cloudMissingPrices = cloudPayload.boughtHistory.some(
               (h) => (Number(h.totalPrice) || 0) <= 0
