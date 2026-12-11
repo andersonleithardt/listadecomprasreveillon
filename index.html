@@ -859,10 +859,10 @@
               .map((h) => {
                 const qty = Math.max(1, Number(h.qty) || 1);
                 const linkedItem = (h.itemId && itemsById.get(h.itemId)) || itemsByName.get(String(h.itemName).trim().toLowerCase());
-                const fallbackUnitPrice = linkedItem ? (Math.max(0, Number(linkedItem.unitPrice) || 0)) : 0;
-                const unitPrice = Math.max(0, Number(h.unitPrice) || 0) || fallbackUnitPrice;
-                const rawTotal = Math.max(0, Number(h.totalPrice) || 0);
-                const totalPrice = rawTotal > 0 ? rawTotal : Math.round(unitPrice * qty * 100) / 100;
+                const itemUnitPrice = linkedItem ? (Math.max(0, Number(linkedItem.unitPrice) || 0)) : 0;
+                const entryUnitPrice = Math.max(0, Number(h.unitPrice) || 0);
+                const unitPrice = entryUnitPrice > 0 ? entryUnitPrice : itemUnitPrice;
+                const totalPrice = Math.round(unitPrice * qty * 100) / 100;
                 return {
                   id: h.id || `bought_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                   itemId: h.itemId || (linkedItem ? linkedItem.id : ""),
@@ -922,7 +922,7 @@
           } else {
             const bestUnitPrice = Math.max(Number(existing.unitPrice) || 0, Number(entry.unitPrice) || 0);
             const bestQty = Math.max(Number(existing.qty) || 1, Number(entry.qty) || 1);
-            const bestTotal = Math.max(Number(existing.totalPrice) || 0, Number(entry.totalPrice) || 0, Math.round(bestUnitPrice * bestQty * 100) / 100);
+            const bestTotal = Math.round(bestUnitPrice * bestQty * 100) / 100;
             historyMap.set(entry.id, {
               ...existing,
               ...entry,
@@ -1894,10 +1894,9 @@
           const qty = Math.max(1, Number(entry.qty) || 1);
           const linkedItem = (entry.itemId && itemsById.get(entry.itemId)) || itemsByName.get(String(entry.itemName || "").trim().toLowerCase());
           const itemUnitPrice = linkedItem ? Math.max(0, Number(linkedItem.unitPrice) || 0) : 0;
-          const resolvedUnitPrice = Math.max(0, Number(entry.unitPrice) || 0) || itemUnitPrice;
-          const resolvedTotalPrice = Number(entry.totalPrice) > 0
-            ? Number(entry.totalPrice)
-            : Math.round(resolvedUnitPrice * qty * 100) / 100;
+          const entryUnitPrice = Math.max(0, Number(entry.unitPrice) || 0);
+          const resolvedUnitPrice = entryUnitPrice > 0 ? entryUnitPrice : itemUnitPrice;
+          const resolvedTotalPrice = Math.round(resolvedUnitPrice * qty * 100) / 100;
           return {
             ...entry,
             qty,
@@ -1906,10 +1905,11 @@
           };
         });
 
-        const totalBoughtSpent = enrichedEntries.reduce((s, h) => s + (Number(h.totalPrice) || 0), 0);
-
-        if (fixedTotalAmountEl) {
-          fixedTotalAmountEl.textContent = formatCurrencyBRL(totalBoughtSpent);
+        const totalBoughtSpentCents = enrichedEntries.reduce(
+          (s, h) => s + Math.round((Number(h.totalPrice) || 0) * 100),
+          0
+        );
+        const totalBoughtSpent = totalBoughtSpentCents / 100;
         }
         if (fixedTotalCountEl) {
           const count = enrichedEntries.length;
