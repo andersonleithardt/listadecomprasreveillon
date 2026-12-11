@@ -1910,6 +1910,8 @@
           0
         );
         const totalBoughtSpent = totalBoughtSpentCents / 100;
+        if (fixedTotalAmountEl) {
+          fixedTotalAmountEl.textContent = formatCurrencyBRL(totalBoughtSpent);
         }
         if (fixedTotalCountEl) {
           const count = enrichedEntries.length;
