@@ -171,6 +171,16 @@
               <input id="custom-qty" type="text" required value="1" placeholder="Ex.: 2 ou 1 bandeja" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500" />
             </div>
           </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div>
+              <label for="custom-price" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Valor Unitário (R$) <span class="text-slate-400 font-normal">(Obrigatório p/ carrinho)</span></label>
+              <input id="custom-price" type="text" inputmode="decimal" placeholder="0,00" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500" />
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-500">Total calculado:</span>
+              <span id="custom-total-preview" class="text-sm font-extrabold text-brand-700">R$ 0,00</span>
+            </div>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button type="submit" data-action="list" class="w-full py-3 px-4 rounded-xl border-2 border-brand-600 text-brand-700 font-bold text-sm hover:bg-brand-50 active:scale-[0.99] transition">
               Adicionar à Lista
@@ -290,6 +300,14 @@
         <h3 class="font-extrabold text-slate-900 text-lg">Nenhum item comprado ainda</h3>
         <p class="text-sm text-slate-500 mt-1">Quando você ou outro participante confirmar o carrinho, os itens aparecerão aqui em tempo real.</p>
       </div>
+
+      <!-- Botão Flutuante de Ferramenta (Administrador) no Canto Inferior Direito -->
+      <button id="btn-toggle-bought-admin" type="button" title="Editar itens comprados (Admin)" aria-label="Editar itens comprados (Admin)" class="fixed bottom-6 right-5 z-30 w-13 h-13 p-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-xl border border-white/15 active:scale-95 transition flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
     </section>
   </main>
 
@@ -416,8 +434,7 @@
             <img
               src="${escapeHtml(src)}"
               alt="${escapeHtml(cleanName)}"
-              class="w-full h-full object-cover"
-              loading="lazy"
+              class="w-full h-full object-cover block"
               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
             />
             <span class="hidden w-full h-full items-center justify-center">${initial}</span>
@@ -485,6 +502,8 @@
         reservations: [],
         boughtHistory: [],
         selectedQuantities: {},
+        draftPrices: {},
+        isBoughtAdminUnlocked: false,
         lastSyncedHash: "",
         lastLocalMutationAt: 0,
         isCloudVerified: false,
@@ -552,23 +571,22 @@
         return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
       }
 
-      function formatQuantityWithUnit(qty, unit) {
-        const n = Number(qty) || 0;
-        const u = String(unit || "unidade").trim();
-        if (u === "500g" || u === "kg") return `${n} ${u}`;
-        if (n === 1) return `1 ${u}`;
-        const plurals = {
-          fardinho: "fardinhos",
-          cabeça: "cabeças",
-          pacote: "pacotes",
-          unidade: "unidades",
-          pote: "potes",
-          lata: "latas",
-          bandeja: "bandejas",
-          fatia: "fatias",
-          "pacote grande": "pacotes grandes"
-        };
-        return `${n} ${plurals[u] || `${u}s`}`;
+      function formatInputCurrency(value) {
+        const num = Number(value) || 0;
+        return num > 0 ? num.toFixed(2).replace(".", ",") : "";
+      }
+
+      function toDatetimeLocalValue(timestamp) {
+        const d = new Date(Number(timestamp) || Date.now());
+        if (Number.isNaN(d.getTime())) return "";
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function fromDatetimeLocalValue(str, fallbackTs) {
+        if (!str) return Number(fallbackTs) || Date.now();
+        const parsed = new Date(str).getTime();
+        return Number.isFinite(parsed) ? parsed : (Number(fallbackTs) || Date.now());
       }
 
       function parseCustomQtyAndUnit(rawInput) {
@@ -578,6 +596,28 @@
         const qty = Math.max(1, Math.round(parseFloat(match[1].replace(",", ".")) || 1));
         const unit = (match[2] || "").trim() || "unidade";
         return { qty, unit };
+      }
+
+      function formatQuantityWithUnit(qty, unit) {
+        const num = Math.max(0, Number(qty) || 0);
+        const u = String(unit || "unidade").trim();
+        if (num === 1) return `1 ${u}`;
+        const irregular = {
+          "unidade": "unidades",
+          "pacote": "pacotes",
+          "pacote grande": "pacotes grandes",
+          "fardinho": "fardinhos",
+          "cabeça": "cabeças",
+          "bandeja": "bandejas",
+          "pote": "potes",
+          "lata": "latas",
+          "fatia": "fatias"
+        };
+        const lower = u.toLowerCase();
+        if (irregular[lower]) {
+          return `${num} ${irregular[lower]}`;
+        }
+        return `${num} ${u}`;
       }
 
       // =========================================================================
@@ -1219,7 +1259,7 @@
       // =========================================================================
       // 9. AÇÕES DO USUÁRIO (RESERVAR, CARRINHO, CONFIRMAR, ADICIONAR ITEM)
       // =========================================================================
-      function handleReserveItem(itemId, qtyToAdd) {
+      function handleReserveItem(itemId, qtyToAdd, unitPriceOverride = null) {
         if (!state.userName) {
           document.getElementById("identity-gate-modal")?.classList.remove("hidden");
           return;
@@ -1228,6 +1268,22 @@
         const snapshot = readLocalSessionPayloadSync(state.sessionId);
         const item = snapshot.items.find((it) => it.id === itemId);
         if (!item) return;
+
+        const chosenUnitPrice = unitPriceOverride !== null
+          ? parsePriceInput(unitPriceOverride)
+          : (state.draftPrices[itemId] !== undefined
+              ? parsePriceInput(state.draftPrices[itemId])
+              : Math.max(0, Number(item.unitPrice) || 0));
+
+        if (chosenUnitPrice <= 0) {
+          showToast(`Informe o valor unitário em R$ de "${item.name}" antes de reservar no carrinho.`, "warning");
+          const priceInput = document.querySelector(`.input-todo-price[data-item-id="${itemId}"]`);
+          if (priceInput) {
+            priceInput.classList.add("border-brand-600", "ring-2", "ring-brand-500");
+            priceInput.focus();
+          }
+          return;
+        }
 
         const totalReserved = snapshot.reservations
           .filter((r) => r.itemId === itemId)
@@ -1243,9 +1299,14 @@
         const myKey = getParticipantKey();
         const existingIdx = snapshot.reservations.findIndex((r) => r.itemId === itemId && r.participantKey === myKey);
 
+        item.unitPrice = chosenUnitPrice;
+        item.updatedAt = Date.now();
+        state.draftPrices[itemId] = chosenUnitPrice;
+
         if (existingIdx >= 0) {
           snapshot.reservations[existingIdx].qty += addQty;
           snapshot.reservations[existingIdx].participantName = state.userName;
+          snapshot.reservations[existingIdx].unitPrice = chosenUnitPrice;
           snapshot.reservations[existingIdx].updatedAt = Date.now();
         } else {
           snapshot.reservations.push({
@@ -1254,16 +1315,18 @@
             itemName: item.name,
             unit: item.unit,
             qty: addQty,
+            unitPrice: chosenUnitPrice,
             participantKey: myKey,
             participantName: state.userName,
             updatedAt: Date.now()
           });
         }
 
+        const totalCalc = chosenUnitPrice * addQty;
         state.selectedQuantities[itemId] = 1;
         snapshot.updatedAt = Date.now();
         writeLocalSessionPayload(snapshot, state.sessionId, true);
-        showToast(`${formatQuantityWithUnit(addQty, item.unit)} de "${item.name}" adicionado ao carrinho.`, "success");
+        showToast(`${formatQuantityWithUnit(addQty, item.unit)} de "${item.name}" (${formatCurrencyBRL(totalCalc)}) adicionado ao carrinho.`, "success");
       }
 
       function handleAdjustCartQty(reservationId, delta) {
@@ -1384,6 +1447,7 @@
 
         const nameInput = document.getElementById("custom-name");
         const qtyInput = document.getElementById("custom-qty");
+        const priceInput = document.getElementById("custom-price");
         const submitter = e.submitter;
         const action = submitter ? submitter.getAttribute("data-action") : "list";
 
@@ -1395,6 +1459,14 @@
         }
 
         const { qty, unit } = parseCustomQtyAndUnit(qtyInput.value);
+        const unitPrice = parsePriceInput(priceInput ? priceInput.value : 0);
+
+        if (action === "cart" && unitPrice <= 0) {
+          showToast("Informe o valor unitário em R$ para reservar no carrinho.", "warning");
+          priceInput?.focus();
+          return;
+        }
+
         const snapshot = readLocalSessionPayloadSync(state.sessionId);
         const now = Date.now();
         const newId = `custom_${now}_${Math.random().toString(36).slice(2, 7)}`;
@@ -1405,7 +1477,7 @@
           unit,
           initialQty: qty,
           remainingQty: qty,
-          unitPrice: 0,
+          unitPrice,
           isCustom: true,
           orderIndex: snapshot.items.length,
           createdAt: now,
@@ -1423,6 +1495,7 @@
             itemName: rawName,
             unit,
             qty,
+            unitPrice,
             participantKey: myKey,
             participantName: state.userName,
             updatedAt: now
@@ -1434,12 +1507,15 @@
 
         nameInput.value = "";
         qtyInput.value = "1";
+        if (priceInput) priceInput.value = "";
+        const customPreview = document.getElementById("custom-total-preview");
+        if (customPreview) customPreview.textContent = "R$ 0,00";
         document.getElementById("form-custom-item")?.classList.add("hidden");
         const chevron = document.getElementById("custom-chevron");
         if (chevron) chevron.textContent = "Abrir";
 
         if (action === "cart") {
-          showToast(`"${rawName}" adicionado e reservado no carrinho!`, "success");
+          showToast(`"${rawName}" (${formatCurrencyBRL(unitPrice * qty)}) adicionado e reservado no carrinho!`, "success");
         } else {
           showToast(`"${rawName}" adicionado à lista em ordem alfabética!`, "success");
         }
@@ -1525,6 +1601,10 @@
 
           const hasAnyReservation = totalReserved > 0;
           const fullyInMyCart = available === 0 && myReserved > 0;
+          const currentDraftPrice = state.draftPrices[item.id] !== undefined
+            ? Number(state.draftPrices[item.id]) || 0
+            : (Number(item.unitPrice) || 0);
+          const estimatedTotal = currentDraftPrice * selectedQty;
 
           return `
             <article class="bg-white rounded-2xl p-4 border ${hasAnyReservation ? "border-amber-300 bg-amber-50/20" : "border-slate-200"} shadow-sm transition">
@@ -1547,8 +1627,27 @@
                 </div>
               </div>
 
-              <div class="mt-3.5 pt-3 border-t border-slate-100">
+              <div class="mt-3.5 pt-3 border-t border-slate-100 space-y-3">
                 ${available > 0 ? `
+                  <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80">
+                    <div class="flex items-center gap-2">
+                      <label for="price_${escapeHtml(item.id)}" class="text-xs font-bold text-slate-600 whitespace-nowrap">Valor un. (R$) *:</label>
+                      <input
+                        id="price_${escapeHtml(item.id)}"
+                        type="text"
+                        inputmode="decimal"
+                        data-item-id="${escapeHtml(item.id)}"
+                        value="${formatInputCurrency(currentDraftPrice)}"
+                        placeholder="0,00"
+                        class="input-todo-price w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-right font-extrabold text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      />
+                    </div>
+                    <div class="text-xs font-bold text-slate-500">
+                      Subtotal (${selectedQty}×):
+                      <span data-subtotal-for="${escapeHtml(item.id)}" class="text-sm font-extrabold text-brand-700 ml-1">${formatCurrencyBRL(estimatedTotal)}</span>
+                    </div>
+                  </div>
+
                   <div class="flex items-center justify-between gap-2.5">
                     <div class="w-1/4 min-w-[104px] h-11 flex items-center justify-between rounded-xl border border-slate-300 bg-slate-50 p-1 shrink-0">
                       <button type="button" data-step="-1" data-item-id="${escapeHtml(item.id)}" class="btn-step-qty w-8 h-9 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-extrabold active:scale-95 transition flex items-center justify-center">−</button>
@@ -1572,7 +1671,22 @@
           `;
         }).join("");
 
-        // Eventos dos botões de + / - e Pegar
+        // Eventos de digitação em tempo real do preço unitário
+        container.querySelectorAll(".input-todo-price").forEach((input) => {
+          input.addEventListener("input", () => {
+            const id = input.getAttribute("data-item-id");
+            input.classList.remove("border-brand-600", "ring-2", "ring-brand-500");
+            const parsed = parsePriceInput(input.value);
+            state.draftPrices[id] = parsed;
+            const qty = state.selectedQuantities[id] || 1;
+            const subtotalEl = container.querySelector(`[data-subtotal-for="${id}"]`);
+            if (subtotalEl) {
+              subtotalEl.textContent = formatCurrencyBRL(parsed * qty);
+            }
+          });
+        });
+
+        // Eventos dos botões de + / - e Reservar
         container.querySelectorAll(".btn-step-qty").forEach((btn) => {
           btn.addEventListener("click", () => {
             const id = btn.getAttribute("data-item-id");
@@ -1590,7 +1704,8 @@
           btn.addEventListener("click", () => {
             const id = btn.getAttribute("data-reserve-id");
             const qty = state.selectedQuantities[id] || 1;
-            handleReserveItem(id, qty);
+            const priceInput = container.querySelector(`.input-todo-price[data-item-id="${id}"]`);
+            handleReserveItem(id, qty, priceInput ? priceInput.value : null);
           });
         });
       }
@@ -1617,7 +1732,14 @@
         confirmPanel?.classList.remove("hidden");
 
         const totalUnits = myReservations.reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
-        if (summaryUnits) summaryUnits.textContent = `${totalUnits} ${totalUnits === 1 ? "unidade reservada" : "unidades reservadas"}`;
+        const totalCartValue = myReservations.reduce((sum, r) => {
+          const item = state.items.find((it) => it.id === r.itemId);
+          const uPrice = item ? (Number(item.unitPrice) || 0) : (Number(r.unitPrice) || 0);
+          return sum + (uPrice * (Number(r.qty) || 0));
+        }, 0);
+        if (summaryUnits) {
+          summaryUnits.textContent = `${totalUnits} ${totalUnits === 1 ? "unidade" : "unidades"} • ${formatCurrencyBRL(totalCartValue)}`;
+        }
         if (confirmLabel) confirmLabel.textContent = `Confirmar Compra (${myReservations.length} ${myReservations.length === 1 ? "item" : "itens"})`;
 
         container.innerHTML = myReservations.map((res) => {
@@ -1702,7 +1824,18 @@
         const summaryBadge = document.getElementById("bought-summary-badge");
         const progressBar = document.getElementById("bought-progress-bar");
         const summarySub = document.getElementById("bought-summary-sub");
+        const adminBtn = document.getElementById("btn-toggle-bought-admin");
         if (!container) return;
+
+        if (adminBtn) {
+          if (state.isBoughtAdminUnlocked) {
+            adminBtn.classList.remove("bg-slate-900", "hover:bg-slate-800");
+            adminBtn.classList.add("bg-amber-600", "hover:bg-amber-700");
+          } else {
+            adminBtn.classList.add("bg-slate-900", "hover:bg-slate-800");
+            adminBtn.classList.remove("bg-amber-600", "hover:bg-amber-700");
+          }
+        }
 
         const progress = calculateRealProgress();
         if (summaryBadge) summaryBadge.textContent = `${progress.formatted} concluído`;
@@ -1716,90 +1849,270 @@
         }
 
         emptyState?.classList.add("hidden");
+        const totalBoughtSpent = state.boughtHistory.reduce((s, h) => s + (Number(h.totalPrice) || 0), 0);
         if (summarySub) {
-          summarySub.textContent = `${progress.boughtUnits} de ${progress.totalUnits} unidades totais já foram compradas.`;
+          summarySub.textContent = `${progress.boughtUnits} de ${progress.totalUnits} unidades compradas${totalBoughtSpent > 0 ? ` • Total acumulado: ${formatCurrencyBRL(totalBoughtSpent)}` : ""}.`;
         }
 
-        container.innerHTML = state.boughtHistory.map((entry) => {
+        const adminBannerHtml = state.isBoughtAdminUnlocked ? `
+          <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-amber-950">
+            <div class="text-xs sm:text-sm font-bold">
+              Modo Administrador Ativo: edite os campos abaixo e clique em <strong>Salvar</strong> em cada item alterado.
+            </div>
+            <button type="button" id="btn-close-bought-admin" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-extrabold hover:bg-amber-700 shrink-0">
+              Sair
+            </button>
+          </div>
+        ` : "";
+
+        container.innerHTML = adminBannerHtml + state.boughtHistory.map((entry) => {
           const dateStr = new Date(entry.boughtAt || Date.now()).toLocaleString("pt-BR", {
             day: "2-digit",
             month: "2-digit",
+            year: "numeric",
             hour: "2-digit",
             minute: "2-digit"
           });
-          return `
-            <article class="bg-white rounded-2xl p-3.5 border border-emerald-200/80 shadow-sm flex items-center justify-between gap-3">
-              <div class="flex items-start gap-3 min-w-0">
-                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-extrabold shrink-0 mt-0.5">✓</div>
-                <div class="min-w-0">
-                  <h3 class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(entry.itemName)}</h3>
-                  <div class="text-xs text-slate-600 font-semibold flex items-center gap-1.5 flex-wrap mt-0.5">
-                    <span>${escapeHtml(formatQuantityWithUnit(entry.qty, entry.unit))} • Comprado por</span>
-                    <span class="inline-flex items-center gap-1.5 text-slate-800 font-bold">
-                      ${renderAvatarHtml(entry.buyerName, "w-7 h-7")}
-                      <span>${escapeHtml(entry.buyerName)}</span>
-                    </span>
+
+          if (!state.isBoughtAdminUnlocked) {
+            return `
+              <article class="bg-white rounded-2xl p-3.5 border border-emerald-200/80 shadow-sm flex items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-extrabold shrink-0 mt-0.5">✓</div>
+                  <div class="min-w-0">
+                    <h3 class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(entry.itemName)}</h3>
+                    <div class="text-xs text-slate-600 font-semibold flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <span>${escapeHtml(formatQuantityWithUnit(entry.qty, entry.unit))} • Comprado por</span>
+                      <span class="inline-flex items-center gap-1.5 text-slate-800 font-bold">
+                        ${renderAvatarHtml(entry.buyerName, "w-7 h-7")}
+                        <span>${escapeHtml(entry.buyerName)}</span>
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(dateStr)}</p>
                   </div>
-                  <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(dateStr)}</p>
+                </div>
+                ${Number(entry.totalPrice) > 0 ? `
+                  <div class="text-right shrink-0">
+                    <span class="block font-extrabold text-sm text-emerald-700">${formatCurrencyBRL(entry.totalPrice)}</span>
+                    <span class="block text-[10px] text-slate-400">${formatCurrencyBRL(entry.unitPrice)}/un</span>
+                  </div>
+                ` : ""}
+              </article>
+            `;
+          }
+
+          const buyerOptions = Array.from(new Set([...ALLOWED_USERS, entry.buyerName].filter(Boolean)))
+            .map((name) => `<option value="${escapeHtml(name)}" ${name === entry.buyerName ? "selected" : ""}>${escapeHtml(name)}</option>`)
+            .join("");
+
+          return `
+            <article data-admin-entry-id="${escapeHtml(entry.id)}" class="bg-white rounded-2xl p-4 border-2 border-amber-400 shadow-sm space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-extrabold text-slate-900 text-base truncate">${escapeHtml(entry.itemName)}</h3>
+                <button type="button" data-delete-entry="${escapeHtml(entry.id)}" class="btn-admin-delete-entry px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-extrabold transition">
+                  Excluir
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Quem comprou</label>
+                  <select data-field="buyerName" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900">
+                    ${buyerOptions}
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Data e Horário</label>
+                  <input type="datetime-local" data-field="boughtAt" value="${escapeHtml(toDatetimeLocalValue(entry.boughtAt))}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Quantidade (${escapeHtml(entry.unit)})</label>
+                  <input type="number" min="1" step="1" data-field="qty" value="${Number(entry.qty) || 1}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Valor Unitário (R$)</label>
+                  <input type="text" inputmode="decimal" data-field="unitPrice" value="${formatInputCurrency(entry.unitPrice)}" placeholder="0,00" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
                 </div>
               </div>
-              ${Number(entry.totalPrice) > 0 ? `
-                <div class="text-right shrink-0">
-                  <span class="block font-extrabold text-sm text-emerald-700">${formatCurrencyBRL(entry.totalPrice)}</span>
-                  <span class="block text-[10px] text-slate-400">${formatCurrencyBRL(entry.unitPrice)}/un</span>
-                </div>
-              ` : ""}
+
+              <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                <span class="text-xs font-bold text-slate-600">
+                  Total recalculado: <strong data-admin-total-preview class="text-emerald-700 text-sm">${formatCurrencyBRL(entry.totalPrice)}</strong>
+                </span>
+                <button type="button" data-save-entry="${escapeHtml(entry.id)}" class="btn-admin-save-entry px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
+                  Salvar Alterações
+                </button>
+              </div>
             </article>
           `;
         }).join("");
+
+        if (state.isBoughtAdminUnlocked) {
+          document.getElementById("btn-close-bought-admin")?.addEventListener("click", () => {
+            state.isBoughtAdminUnlocked = false;
+            renderBoughtList();
+          });
+
+          container.querySelectorAll("[data-admin-entry-id]").forEach((card) => {
+            const qtyInput = card.querySelector('[data-field="qty"]');
+            const priceInput = card.querySelector('[data-field="unitPrice"]');
+            const totalPreview = card.querySelector("[data-admin-total-preview]");
+            const recalc = () => {
+              const q = Math.max(1, parseInt(qtyInput?.value, 10) || 1);
+              const p = parsePriceInput(priceInput?.value);
+              if (totalPreview) totalPreview.textContent = formatCurrencyBRL(q * p);
+            };
+            qtyInput?.addEventListener("input", recalc);
+            priceInput?.addEventListener("input", recalc);
+          });
+
+          container.querySelectorAll(".btn-admin-save-entry").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const entryId = btn.getAttribute("data-save-entry");
+              const card = container.querySelector(`[data-admin-entry-id="${entryId}"]`);
+              if (!card) return;
+
+              const buyerName = card.querySelector('[data-field="buyerName"]')?.value || "Participante";
+              const boughtAtStr = card.querySelector('[data-field="boughtAt"]')?.value || "";
+              const newQty = Math.max(1, parseInt(card.querySelector('[data-field="qty"]')?.value, 10) || 1);
+              const newUnitPrice = parsePriceInput(card.querySelector('[data-field="unitPrice"]')?.value);
+
+              const snapshot = readLocalSessionPayloadSync(state.sessionId);
+              const targetEntry = snapshot.boughtHistory.find((h) => h.id === entryId);
+              if (!targetEntry) return;
+
+              const oldQty = Number(targetEntry.qty) || 1;
+              const qtyDiff = newQty - oldQty;
+
+              targetEntry.buyerName = buyerName;
+              targetEntry.boughtAt = fromDatetimeLocalValue(boughtAtStr, targetEntry.boughtAt);
+              targetEntry.qty = newQty;
+              targetEntry.unitPrice = newUnitPrice;
+              targetEntry.totalPrice = Math.round(newUnitPrice * newQty * 100) / 100;
+
+              if (targetEntry.itemId) {
+                const linkedItem = snapshot.items.find((it) => it.id === targetEntry.itemId);
+                if (linkedItem) {
+                  if (newUnitPrice > 0) linkedItem.unitPrice = newUnitPrice;
+                  if (qtyDiff !== 0) {
+                    const adjustedRemaining = Math.max(0, (Number(linkedItem.remainingQty) || 0) - qtyDiff);
+                    linkedItem.remainingQty = adjustedRemaining;
+                    if (adjustedRemaining > linkedItem.initialQty) {
+                      linkedItem.initialQty = adjustedRemaining;
+                    }
+                  }
+                  linkedItem.updatedAt = Date.now();
+                }
+              }
+
+              snapshot.boughtHistory.sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
+              snapshot.updatedAt = Date.now();
+              writeLocalSessionPayload(snapshot, state.sessionId, true);
+              showToast(`Alterações de "${targetEntry.itemName}" salvas com sucesso!`, "success");
+            });
+          });
+
+          container.querySelectorAll(".btn-admin-delete-entry").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const entryId = btn.getAttribute("data-delete-entry");
+              const snapshot = readLocalSessionPayloadSync(state.sessionId);
+              const idx = snapshot.boughtHistory.findIndex((h) => h.id === entryId);
+              if (idx < 0) return;
+              const entry = snapshot.boughtHistory[idx];
+
+              const ok = await openCustomModal({
+                title: "Excluir item comprado?",
+                message: `Deseja remover "${entry.itemName}" (${formatQuantityWithUnit(entry.qty, entry.unit)}) do histórico e devolver o saldo para A Comprar?`,
+                confirmText: "Excluir e Devolver Saldo"
+              });
+              if (!ok) return;
+
+              if (entry.itemId) {
+                const linkedItem = snapshot.items.find((it) => it.id === entry.itemId);
+                if (linkedItem) {
+                  linkedItem.remainingQty = Math.min(
+                    Math.max(linkedItem.initialQty, (Number(linkedItem.remainingQty) || 0) + (Number(entry.qty) || 0)),
+                    (Number(linkedItem.remainingQty) || 0) + (Number(entry.qty) || 0)
+                  );
+                  linkedItem.updatedAt = Date.now();
+                }
+              }
+
+              snapshot.boughtHistory.splice(idx, 1);
+              snapshot.updatedAt = Date.now();
+              writeLocalSessionPayload(snapshot, state.sessionId, true);
+              showToast(`Registro de "${entry.itemName}" excluído.`, "info");
+            });
+          });
+        }
       }
 
-      function renderAll() {
-        const todoCount = state.items.filter((it) => Number(it.remainingQty) > 0).length;
-        const myKey = getParticipantKey();
-        const cartCount = state.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0).length;
-        const boughtCount = state.boughtHistory.length;
+      function renderOwnerSummaryPanel() {
+        const panel = document.getElementById("owner-total-panel");
+        const amountEl = document.getElementById("owner-total-amount");
+        const detailEl = document.getElementById("owner-total-detail");
+        if (!panel) return;
 
+        if (!isOwnerUser()) {
+          panel.classList.add("hidden");
+          return;
+        }
+
+        panel.classList.remove("hidden");
+        const totalAll = state.items.reduce((acc, it) => {
+          const price = Math.max(0, Number(it.unitPrice) || 0);
+          const qty = Math.max(1, Number(it.initialQty) || 1);
+          return acc + price * qty;
+        }, 0);
+        const pricedCount = state.items.filter((it) => Number(it.unitPrice) > 0).length;
+
+        if (amountEl) amountEl.textContent = formatCurrencyBRL(totalAll);
+        if (detailEl) {
+          detailEl.textContent = `${pricedCount} de ${state.items.length} itens com valor unitário informado`;
+        }
+      }
+
+      function renderHeaderAndBadges() {
         const badgeTodo = document.getElementById("badge-todo");
         const badgeCart = document.getElementById("badge-cart");
         const badgeBought = document.getElementById("badge-bought");
-        if (badgeTodo) badgeTodo.textContent = String(todoCount);
-        if (badgeCart) badgeCart.textContent = String(cartCount);
-        if (badgeBought) badgeBought.textContent = String(boughtCount);
-
-        const progress = calculateRealProgress();
-        const globalText = document.getElementById("global-progress-text");
-        const globalBar = document.getElementById("global-progress-bar");
-        if (globalText) globalText.textContent = `${progress.formatted} concluído`;
-        if (globalBar) globalBar.style.width = progress.barWidth;
-
-        // Visão exclusiva do dono (Sidney)
-        const ownerPanel = document.getElementById("owner-total-panel");
-        const ownerAmount = document.getElementById("owner-total-amount");
-        if (ownerPanel && ownerAmount) {
-          if (isOwnerUser()) {
-            ownerPanel.classList.remove("hidden");
-            const totalHistory = state.boughtHistory.reduce((s, h) => s + (Number(h.totalPrice) || 0), 0);
-            const totalEstimatedItems = state.items.reduce((s, it) => s + ((Number(it.unitPrice) || 0) * (Number(it.initialQty) || 0)), 0);
-            ownerAmount.textContent = formatCurrencyBRL(Math.max(totalHistory, totalEstimatedItems));
-          } else {
-            ownerPanel.classList.add("hidden");
-          }
-        }
-
+        const progressText = document.getElementById("global-progress-text");
+        const progressBar = document.getElementById("global-progress-bar");
         const footerSession = document.getElementById("footer-session-id");
+
+        const pendingCount = state.items.filter((it) => Number(it.remainingQty) > 0).length;
+        const myKey = getParticipantKey();
+        const myCartCount = state.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0).length;
+        const boughtCount = state.boughtHistory.length;
+
+        if (badgeTodo) badgeTodo.textContent = String(pendingCount);
+        if (badgeCart) badgeCart.textContent = String(myCartCount);
+        if (badgeBought) badgeBought.textContent = String(boughtCount);
         if (footerSession) footerSession.textContent = state.sessionId;
 
+        const progress = calculateRealProgress();
+        if (progressText) progressText.textContent = `${progress.formatted} concluído`;
+        if (progressBar) progressBar.style.width = progress.barWidth;
+      }
+
+      function renderAll() {
+        renderHeaderAndBadges();
+        renderOwnerSummaryPanel();
         renderTodoList();
         renderCartList();
         renderBoughtList();
       }
 
       // =========================================================================
-      // 11. EVENTOS GERAIS E INICIALIZAÇÃO
+      // 11. INICIALIZAÇÃO E EVENTOS GLOBAIS
       // =========================================================================
-      function bindUIEvents() {
-        // Navegação entre abas
+      async function bootstrapApp() {
+        setupIdentityGate();
+
+        // Navegação entre as 3 abas
         document.querySelectorAll(".tab-btn").forEach((btn) => {
           btn.addEventListener("click", () => {
             const tab = btn.getAttribute("data-tab");
@@ -1814,105 +2127,110 @@
           });
         });
 
-        // Expandir/recolher formulário "Outro item..."
-        const btnToggleCustom = document.getElementById("btn-toggle-custom");
-        const formCustom = document.getElementById("form-custom-item");
-        const chevron = document.getElementById("custom-chevron");
-        if (btnToggleCustom && formCustom) {
-          btnToggleCustom.addEventListener("click", () => {
-            const isHidden = formCustom.classList.contains("hidden");
-            if (isHidden) {
-              formCustom.classList.remove("hidden");
-              if (chevron) chevron.textContent = "Fechar";
-              document.getElementById("custom-name")?.focus();
-            } else {
-              formCustom.classList.add("hidden");
-              if (chevron) chevron.textContent = "Abrir";
-            }
-          });
-          formCustom.addEventListener("submit", handleAddCustomItem);
-        }
-
-        // Busca rápida
+        // Busca na lista A Comprar
         const searchInput = document.getElementById("search-input");
-        const btnClearSearch = document.getElementById("btn-clear-search");
+        const clearSearchBtn = document.getElementById("btn-clear-search");
         if (searchInput) {
           searchInput.addEventListener("input", () => {
             state.searchQuery = searchInput.value || "";
-            if (btnClearSearch) {
-              if (state.searchQuery.trim()) btnClearSearch.classList.remove("hidden");
-              else btnClearSearch.classList.add("hidden");
+            if (clearSearchBtn) {
+              if (state.searchQuery.trim()) clearSearchBtn.classList.remove("hidden");
+              else clearSearchBtn.classList.add("hidden");
             }
             renderTodoList();
           });
         }
-        if (btnClearSearch && searchInput) {
-          btnClearSearch.addEventListener("click", () => {
+        if (clearSearchBtn && searchInput) {
+          clearSearchBtn.addEventListener("click", () => {
             searchInput.value = "";
             state.searchQuery = "";
-            btnClearSearch.classList.add("hidden");
+            clearSearchBtn.classList.add("hidden");
             renderTodoList();
           });
         }
 
-        // Confirmar compra no carrinho
-        const btnConfirmPurchase = document.getElementById("btn-confirm-purchase");
-        if (btnConfirmPurchase) {
-          btnConfirmPurchase.addEventListener("click", handleConfirmPurchase);
+        // Formulário de Item Avulso ("Outro item...")
+        const btnToggleCustom = document.getElementById("btn-toggle-custom");
+        const formCustom = document.getElementById("form-custom-item");
+        const customChevron = document.getElementById("custom-chevron");
+        if (btnToggleCustom && formCustom) {
+          btnToggleCustom.addEventListener("click", () => {
+            const isHidden = formCustom.classList.toggle("hidden");
+            if (customChevron) customChevron.textContent = isHidden ? "Abrir" : "Fechar";
+          });
         }
 
-        // Restaurar 41 itens originais (protegido por código)
-        const btnResetList = document.getElementById("btn-reset-list");
-        if (btnResetList) {
-          btnResetList.addEventListener("click", async () => {
+        if (formCustom) {
+          formCustom.addEventListener("submit", handleAddCustomItem);
+
+          const customQtyEl = document.getElementById("custom-qty");
+          const customPriceEl = document.getElementById("custom-price");
+          const customPreviewEl = document.getElementById("custom-total-preview");
+          const updateCustomPreview = () => {
+            if (!customPreviewEl) return;
+            const { qty } = parseCustomQtyAndUnit(customQtyEl?.value || "1");
+            const unitPrice = parsePriceInput(customPriceEl?.value || 0);
+            customPreviewEl.textContent = formatCurrencyBRL(qty * unitPrice);
+          };
+          customQtyEl?.addEventListener("input", updateCustomPreview);
+          customPriceEl?.addEventListener("input", updateCustomPreview);
+        }
+
+        // Botão Confirmar Compra
+        document.getElementById("btn-confirm-purchase")?.addEventListener("click", handleConfirmPurchase);
+
+        // Botão de Ferramenta na aba Comprados (Admin)
+        const btnToggleBoughtAdmin = document.getElementById("btn-toggle-bought-admin");
+        if (btnToggleBoughtAdmin) {
+          btnToggleBoughtAdmin.addEventListener("click", async () => {
+            if (state.isBoughtAdminUnlocked) {
+              state.isBoughtAdminUnlocked = false;
+              renderBoughtList();
+              return;
+            }
             const pwd = await openCustomModal({
-              title: "Restaurar 41 Itens Originais",
-              message: "Digite a senha de administração para zerar o histórico e restaurar a lista original:",
-              confirmText: "Restaurar Lista",
+              title: "Edição de Administrador",
+              message: "Digite a senha de administração para editar valores, quantidades, compradores ou datas dos itens comprados:",
+              confirmText: "Liberar Edição",
               showInput: true,
               inputPlaceholder: "Senha...",
               validateInput: (val) => val === EDIT_SECRET_CODE
             });
             if (!pwd) return;
-            const fresh = createDefaultSessionPayload(state.sessionId);
-            writeLocalSessionPayload(fresh, state.sessionId, true);
-            showToast("Lista restaurada com os 41 itens originais!", "success");
+            state.isBoughtAdminUnlocked = true;
+            renderBoughtList();
+            showToast("Modo administrador liberado!", "success");
           });
         }
 
-        // Criar nova lista compartilhada
-        const btnNewSession = document.getElementById("btn-new-session");
-        if (btnNewSession) {
-          btnNewSession.addEventListener("click", async () => {
-            const ok = await openCustomModal({
-              title: "Criar Nova Lista Compartilhada",
-              message: "Isso abrirá uma nova sessão limpa com um novo código. Deseja continuar?",
-              confirmText: "Criar Nova Lista"
-            });
-            if (!ok) return;
-            const newCode = `REVEILLON_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-            state.sessionId = newCode;
-            safeSetStorage("reveillon_active_session_id", newCode);
-            const fresh = createDefaultSessionPayload(newCode);
-            writeLocalSessionPayload(fresh, newCode, true);
-            showToast(`Nova lista criada: ${newCode}`, "success");
+        // Botão Restaurar 41 Itens Originais
+        document.getElementById("btn-reset-list")?.addEventListener("click", async () => {
+          const pwd = await openCustomModal({
+            title: "Restaurar 41 Itens Originais",
+            message: "Atenção: isso limpará o carrinho e o histórico de comprados para reiniciar a lista. Digite a senha para confirmar:",
+            confirmText: "Restaurar Lista",
+            showInput: true,
+            inputPlaceholder: "Senha...",
+            validateInput: (val) => val === EDIT_SECRET_CODE
           });
-        }
-      }
+          if (!pwd) return;
+          const fresh = createDefaultSessionPayload(state.sessionId);
+          fresh.updatedAt = Date.now();
+          state.isBoughtAdminUnlocked = false;
+          writeLocalSessionPayload(fresh, state.sessionId, true);
+          showToast("Lista restaurada para os 41 itens originais!", "success");
+        });
 
-      async function bootstrapApp() {
-        // 1. Ativa imediatamente a tela de seleção de nome sem esperar rede
-        setupIdentityGate();
-        bindUIEvents();
+        // Botão Criar Nova Lista Compartilhada
+        document.getElementById("btn-new-session")?.addEventListener("click", async () => {
+          const ok = await openCustomModal({
+            title: "Lista Permanente Compartilhada",
+            message: `Esta lista utiliza o código permanente "${state.sessionId}" sincronizado em tempo real com todos os participantes.`
+          });
+          if (ok) showToast(`Código ativo: ${state.sessionId}`, "info");
+        });
 
-        // 2. Recupera sessão salva
-        const urlParams = new URLSearchParams(window.location.search);
-        const paramSession = urlParams.get("lista");
-        const savedSession = safeGetStorage("reveillon_active_session_id");
-        state.sessionId = (paramSession || savedSession || SHARED_PERMANENT_SESSION_ID).trim();
-        safeSetStorage("reveillon_active_session_id", state.sessionId);
-
-        // 3. Carrega estado local/IndexedDB/URL imediatamente
+        // Carregamento inicial (Local + IndexedDB + Firebase)
         let initialPayload = readLocalSessionPayloadSync(state.sessionId);
         const idbPayload = await readFromIndexedDB(state.sessionId);
         if (idbPayload) {
