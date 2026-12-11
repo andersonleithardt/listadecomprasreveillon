@@ -835,6 +835,9 @@
           }
         });
 
+        const itemsById = new Map(mergedItems.map((it) => [it.id, it]));
+        const itemsByName = new Map(mergedItems.map((it) => [it.name.trim().toLowerCase(), it]));
+
         const reservations = Array.isArray(raw.reservations)
           ? raw.reservations
               .filter((r) => r && r.itemId && Number(r.qty) > 0)
@@ -853,17 +856,25 @@
         const boughtHistory = Array.isArray(raw.boughtHistory)
           ? raw.boughtHistory
               .filter((h) => h && h.itemName && Number(h.qty) > 0)
-              .map((h) => ({
-                id: h.id || `bought_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                itemId: h.itemId || "",
-                itemName: h.itemName,
-                unit: h.unit || "unidade",
-                qty: Math.max(1, Number(h.qty) || 1),
-                unitPrice: Math.max(0, Number(h.unitPrice) || 0),
-                totalPrice: Math.max(0, Number(h.totalPrice) || 0),
-                buyerName: h.buyerName || "Participante",
-                boughtAt: Number(h.boughtAt) || Date.now()
-              }))
+              .map((h) => {
+                const qty = Math.max(1, Number(h.qty) || 1);
+                const linkedItem = (h.itemId && itemsById.get(h.itemId)) || itemsByName.get(String(h.itemName).trim().toLowerCase());
+                const fallbackUnitPrice = linkedItem ? (Math.max(0, Number(linkedItem.unitPrice) || 0)) : 0;
+                const unitPrice = Math.max(0, Number(h.unitPrice) || 0) || fallbackUnitPrice;
+                const rawTotal = Math.max(0, Number(h.totalPrice) || 0);
+                const totalPrice = rawTotal > 0 ? rawTotal : Math.round(unitPrice * qty * 100) / 100;
+                return {
+                  id: h.id || `bought_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  itemId: h.itemId || (linkedItem ? linkedItem.id : ""),
+                  itemName: h.itemName,
+                  unit: h.unit || "unidade",
+                  qty,
+                  unitPrice,
+                  totalPrice,
+                  buyerName: h.buyerName || "Participante",
+                  boughtAt: Number(h.boughtAt) || Date.now()
+                };
+              })
           : [];
 
         return {
@@ -904,8 +915,21 @@
 
         const historyMap = new Map();
         [...local.boughtHistory, ...remote.boughtHistory].forEach((entry) => {
-          if (entry && entry.id && !historyMap.has(entry.id)) {
-            historyMap.set(entry.id, entry);
+          if (!entry || !entry.id) return;
+          const existing = historyMap.get(entry.id);
+          if (!existing) {
+            historyMap.set(entry.id, { ...entry });
+          } else {
+            const bestUnitPrice = Math.max(Number(existing.unitPrice) || 0, Number(entry.unitPrice) || 0);
+            const bestQty = Math.max(Number(existing.qty) || 1, Number(entry.qty) || 1);
+            const bestTotal = Math.max(Number(existing.totalPrice) || 0, Number(entry.totalPrice) || 0, Math.round(bestUnitPrice * bestQty * 100) / 100);
+            historyMap.set(entry.id, {
+              ...existing,
+              ...entry,
+              qty: bestQty,
+              unitPrice: bestUnitPrice,
+              totalPrice: bestTotal
+            });
           }
         });
         const mergedHistory = Array.from(historyMap.values()).sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
@@ -928,13 +952,13 @@
           return item && Number(item.remainingQty) > 0 && Number(r.qty) > 0;
         });
 
-        return {
+        return normalizeSessionPayload({
           sessionId: state.sessionId,
           items: Array.from(itemMap.values()),
           reservations: mergedReservations,
           boughtHistory: mergedHistory,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
-        };
+        }, state.sessionId);
       }
 
       function readLocalSessionPayloadSync(sessionId = state.sessionId) {
@@ -1863,22 +1887,36 @@
         if (summaryBadge) summaryBadge.textContent = `${progress.formatted} concluído`;
         if (progressBar) progressBar.style.width = progress.barWidth;
 
-        const totalBoughtSpent = state.boughtHistory.reduce((s, h) => {
-          const entryTotal = Number(h.totalPrice) > 0
-            ? Number(h.totalPrice)
-            : (Math.max(0, Number(h.unitPrice) || 0) * Math.max(1, Number(h.qty) || 1));
-          return s + entryTotal;
-        }, 0);
+        const itemsById = new Map(state.items.map((it) => [it.id, it]));
+        const itemsByName = new Map(state.items.map((it) => [String(it.name).trim().toLowerCase(), it]));
+
+        const enrichedEntries = state.boughtHistory.map((entry) => {
+          const qty = Math.max(1, Number(entry.qty) || 1);
+          const linkedItem = (entry.itemId && itemsById.get(entry.itemId)) || itemsByName.get(String(entry.itemName || "").trim().toLowerCase());
+          const itemUnitPrice = linkedItem ? Math.max(0, Number(linkedItem.unitPrice) || 0) : 0;
+          const resolvedUnitPrice = Math.max(0, Number(entry.unitPrice) || 0) || itemUnitPrice;
+          const resolvedTotalPrice = Number(entry.totalPrice) > 0
+            ? Number(entry.totalPrice)
+            : Math.round(resolvedUnitPrice * qty * 100) / 100;
+          return {
+            ...entry,
+            qty,
+            unitPrice: resolvedUnitPrice,
+            totalPrice: resolvedTotalPrice
+          };
+        });
+
+        const totalBoughtSpent = enrichedEntries.reduce((s, h) => s + (Number(h.totalPrice) || 0), 0);
 
         if (fixedTotalAmountEl) {
           fixedTotalAmountEl.textContent = formatCurrencyBRL(totalBoughtSpent);
         }
         if (fixedTotalCountEl) {
-          const count = state.boughtHistory.length;
+          const count = enrichedEntries.length;
           fixedTotalCountEl.textContent = `${count} ${count === 1 ? "item confirmado" : "itens confirmados"} (${progress.boughtUnits} ${progress.boughtUnits === 1 ? "unidade" : "unidades"})`;
         }
 
-        if (state.boughtHistory.length === 0) {
+        if (enrichedEntries.length === 0) {
           container.innerHTML = "";
           emptyState?.classList.remove("hidden");
           if (summarySub) summarySub.textContent = "Nenhum item confirmado até o momento.";
@@ -1901,7 +1939,7 @@
           </div>
         ` : "";
 
-        container.innerHTML = adminBannerHtml + state.boughtHistory.map((entry) => {
+        container.innerHTML = adminBannerHtml + enrichedEntries.map((entry) => {
           const dateStr = new Date(entry.boughtAt || Date.now()).toLocaleString("pt-BR", {
             day: "2-digit",
             month: "2-digit",
@@ -1927,12 +1965,10 @@
                     <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(dateStr)}</p>
                   </div>
                 </div>
-                ${Number(entry.totalPrice) > 0 ? `
-                  <div class="text-right shrink-0">
-                    <span class="block font-extrabold text-sm text-emerald-700">${formatCurrencyBRL(entry.totalPrice)}</span>
-                    <span class="block text-[10px] text-slate-400">${formatCurrencyBRL(entry.unitPrice)}/un</span>
-                  </div>
-                ` : ""}
+                <div class="text-right shrink-0">
+                  <span class="block font-extrabold text-sm ${Number(entry.totalPrice) > 0 ? "text-emerald-700" : "text-slate-400"}">${formatCurrencyBRL(entry.totalPrice)}</span>
+                  <span class="block text-[10px] text-slate-400">${formatCurrencyBRL(entry.unitPrice)}/un</span>
+                </div>
               </article>
             `;
           }
@@ -2280,7 +2316,13 @@
           const cloudPayload = await fetchCloudSessionPayload(state.sessionId);
           if (cloudPayload) {
             const merged = mergeSessionPayloads(initialPayload, cloudPayload);
-            writeLocalSessionPayload(merged, state.sessionId, hasRealActivity(initialPayload) && !hasRealActivity(cloudPayload));
+            const cloudMissingPrices = cloudPayload.boughtHistory.some(
+              (h) => (Number(h.totalPrice) || 0) <= 0
+            ) && merged.boughtHistory.some((h) => (Number(h.totalPrice) || 0) > 0);
+            const shouldPushToCloud =
+              (hasRealActivity(initialPayload) && !hasRealActivity(cloudPayload)) ||
+              cloudMissingPrices;
+            writeLocalSessionPayload(merged, state.sessionId, shouldPushToCloud);
             updateConnectionStatus("online", "Sincronizado");
           } else {
             if (hasRealActivity(initialPayload)) {
