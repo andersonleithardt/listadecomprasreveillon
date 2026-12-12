@@ -695,7 +695,7 @@
           if (!hasRealActivity(payload)) return;
           const compact = {
             i: payload.items.map((it) => [it.id, it.name, it.unit, it.initialQty, it.remainingQty, it.unitPrice || 0, it.isCustom ? 1 : 0]),
-            b: payload.boughtHistory.map((h) => [h.id, h.itemId, h.itemName, h.unit, h.qty, h.unitPrice || 0, h.totalPrice || 0, h.buyerName, h.boughtAt])
+            b: payload.boughtHistory.map((h) => [h.id, h.itemId, h.itemName, h.unit, h.qty, h.unitPrice || 0, h.totalPrice || 0, h.buyerName, h.boughtAt, h.adminEdited ? 1 : 0])
           };
           const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
           if (encoded.length < 16000) {
@@ -734,7 +734,8 @@
                   unitPrice: arr[5] || 0,
                   totalPrice: arr[6] || 0,
                   buyerName: arr[7],
-                  boughtAt: arr[8]
+                  boughtAt: arr[8],
+                  adminEdited: Boolean(arr[9])
                 }))
               : [],
             reservations: []
@@ -1004,12 +1005,25 @@
             localParsed = normalizeSessionPayload(JSON.parse(raw), sessionId);
           } catch (_) {}
         }
-        const hashParsed = readStateFromUrlHash(sessionId);
-        if (hashParsed && hasRealActivity(hashParsed)) {
-          return localParsed ? mergeSessionPayloads(hashParsed, localParsed) : hashParsed;
-        }
         if (localParsed) return localParsed;
+        const hashParsed = readStateFromUrlHash(sessionId);
+        if (hashParsed && hasRealActivity(hashParsed)) return hashParsed;
         return createDefaultSessionPayload(sessionId);
+      }
+
+      function getCurrentStateSnapshot(sessionId = state.sessionId) {
+        if (Array.isArray(state.items) && state.items.length > 0) {
+          return normalizeSessionPayload({
+            sessionId,
+            items: state.items,
+            reservations: state.reservations,
+            boughtHistory: state.boughtHistory,
+            boughtZeroed: state.boughtZeroedApplied,
+            autoSumSinceTs: state.autoSumSinceTs,
+            updatedAt: Date.now()
+          }, sessionId);
+        }
+        return readLocalSessionPayloadSync(sessionId);
       }
 
       // =========================================================================
@@ -1363,7 +1377,7 @@
           return;
         }
 
-        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const snapshot = getCurrentStateSnapshot(state.sessionId);
         const item = snapshot.items.find((it) => it.id === itemId);
         if (!item) return;
 
@@ -1428,7 +1442,7 @@
       }
 
       function handleAdjustCartQty(reservationId, delta) {
-        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const snapshot = getCurrentStateSnapshot(state.sessionId);
         const resIdx = snapshot.reservations.findIndex((r) => r.id === reservationId);
         if (resIdx < 0) return;
 
@@ -1466,7 +1480,7 @@
       }
 
       function updateItemUnitPrice(itemId, unitPrice) {
-        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const snapshot = getCurrentStateSnapshot(state.sessionId);
         const target = snapshot.items.find((it) => it.id === itemId);
         if (!target) return;
         target.unitPrice = Math.max(0, Number(unitPrice) || 0);
@@ -1478,7 +1492,7 @@
 
       async function handleConfirmPurchase() {
         const myKey = getParticipantKey();
-        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const snapshot = getCurrentStateSnapshot(state.sessionId);
         const myCart = snapshot.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0);
 
         if (myCart.length === 0) {
@@ -1495,7 +1509,7 @@
 
         if (!confirmed) return;
 
-        const freshSnapshot = readLocalSessionPayloadSync(state.sessionId);
+        const freshSnapshot = getCurrentStateSnapshot(state.sessionId);
         const freshCart = freshSnapshot.reservations.filter((r) => r.participantKey === myKey && Number(r.qty) > 0);
         if (freshCart.length === 0) return;
 
@@ -1567,7 +1581,7 @@
           return;
         }
 
-        const snapshot = readLocalSessionPayloadSync(state.sessionId);
+        const snapshot = getCurrentStateSnapshot(state.sessionId);
         const now = Date.now();
         const newId = `custom_${now}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -2109,7 +2123,7 @@
               const newQty = Math.max(1, parseInt(card.querySelector('[data-field="qty"]')?.value, 10) || 1);
               const newUnitPrice = parsePriceInput(card.querySelector('[data-field="unitPrice"]')?.value);
 
-              const snapshot = readLocalSessionPayloadSync(state.sessionId);
+              const snapshot = getCurrentStateSnapshot(state.sessionId);
               const targetEntry = snapshot.boughtHistory.find((h) => h.id === entryId);
               if (!targetEntry) return;
 
@@ -2130,7 +2144,7 @@
           container.querySelectorAll(".btn-admin-delete-entry").forEach((btn) => {
             btn.addEventListener("click", async () => {
               const entryId = btn.getAttribute("data-delete-entry");
-              const snapshot = readLocalSessionPayloadSync(state.sessionId);
+              const snapshot = getCurrentStateSnapshot(state.sessionId);
               const idx = snapshot.boughtHistory.findIndex((h) => h.id === entryId);
               if (idx < 0) return;
               const entry = snapshot.boughtHistory[idx];
@@ -2402,8 +2416,9 @@
           try {
             state.broadcastChannel = new BroadcastChannel(`reveillon_channel_${state.sessionId}`);
             state.broadcastChannel.onmessage = (event) => {
+              if (state.isBoughtAdminUnlocked) return;
               if (event.data && event.data.type === "SYNC_SESSION" && event.data.sessionId === state.sessionId) {
-                const current = readLocalSessionPayloadSync(state.sessionId);
+                const current = getCurrentStateSnapshot(state.sessionId);
                 const merged = mergeSessionPayloads(current, event.data.payload);
                 writeLocalSessionPayload(merged, state.sessionId, false);
               }
@@ -2411,12 +2426,13 @@
           } catch (_) {}
         }
 
-        // 6. Polling periódico seguro (respeitando janela de proteção após alterações locais)
+        // 6. Polling periódico seguro (pausado enquanto o Modo Administrador está aberto)
         if (state.pollTimer) clearInterval(state.pollTimer);
         state.pollTimer = setInterval(async () => {
+          if (state.isBoughtAdminUnlocked) return;
           if ((Date.now() - (state.lastLocalMutationAt || 0)) < 12000) return;
           try {
-            const latestLocal = readLocalSessionPayloadSync(state.sessionId);
+            const latestLocal = getCurrentStateSnapshot(state.sessionId);
             const latestCloud = await fetchCloudSessionPayload(state.sessionId);
             if (latestCloud) {
               const combined = mergeSessionPayloads(latestLocal, latestCloud);
