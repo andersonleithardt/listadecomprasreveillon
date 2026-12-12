@@ -38,6 +38,7 @@
       background-color: #F8F9FA;
       color: #1E293B;
       -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
     }
     .no-scrollbar::-webkit-scrollbar {
       display: none;
@@ -55,23 +56,23 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col pb-24">
+<body class="min-h-screen flex flex-col pb-28">
 
   <!-- Cabeçalho Principal Fixo -->
   <header class="bg-brand-600 text-white shadow-md sticky top-0 z-30">
-    <div class="max-w-3xl mx-auto px-4 pt-3 pb-2.5">
+    <div class="max-w-3xl mx-auto px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2.5">
       <div class="flex items-center justify-between gap-2">
         <!-- Marca e Status Ao Vivo -->
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 border border-white/20">
-            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 border border-white/20">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <h1 class="font-extrabold text-lg sm:text-xl tracking-tight truncate">Lista de Compras - Réveillon</h1>
-              <span id="connection-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-800/80 text-white border border-white/15 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              <h1 class="font-extrabold text-base sm:text-xl tracking-tight truncate">Lista de Compras - Réveillon</h1>
+              <span id="connection-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-brand-800/80 text-white border border-white/15 shrink-0">
                 <span id="connection-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                 <span id="connection-text">Conectando</span>
               </span>
@@ -89,14 +90,14 @@
         </div>
       </div>
 
-      <!-- Barra de Progresso Real de Compras Efetivadas -->
-      <div class="mt-2.5 pt-2 border-t border-white/15 space-y-1.5">
+      <!-- Barra de Progresso Real de Compras Efetivadas (Cor Única Dinâmica Vermelho -> Verde) -->
+      <div class="mt-2 pt-2 border-t border-white/15 space-y-1.5">
         <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-white">
           <span>Progresso real (itens em Comprados)</span>
           <span id="global-progress-text" class="shrink-0">0% concluído</span>
         </div>
-        <div class="w-full bg-brand-800/75 h-2.5 rounded-full overflow-hidden border border-white/10">
-          <div id="global-progress-bar" class="bg-white h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        <div class="w-full bg-brand-950/50 h-3 rounded-full overflow-hidden border border-white/20 p-0.5">
+          <div id="global-progress-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #DC2626;"></div>
         </div>
       </div>
     </div>
@@ -278,16 +279,16 @@
     </section>
 
     <!-- ================= ABA 3: COMPRADOS ================= -->
-    <section id="view-bought" class="hidden space-y-4">
-      <!-- Card Fixo no Topo: Soma Total dos Itens Comprados -->
-      <div class="sticky top-[134px] sm:top-[126px] z-20 bg-white rounded-2xl p-4 border-2 border-emerald-600 shadow-md">
+    <section id="view-bought" class="hidden space-y-3.5">
+      <!-- Card Fixo no Topo: Soma Total Independente dos Itens Comprados -->
+      <div class="sticky top-[132px] sm:top-[126px] z-20 bg-white rounded-2xl p-3.5 sm:p-4 border-2 border-emerald-600 shadow-lg">
         <div class="flex items-center justify-between gap-3">
-          <div>
-            <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-extrabold uppercase tracking-wider">
-              Resumo Financeiro
+          <div class="min-w-0">
+            <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider">
+              Total Comprados
             </span>
-            <h2 class="font-extrabold text-slate-900 text-sm sm:text-base mt-1">Total dos Itens Comprados</h2>
-            <p id="bought-total-count-detail" class="text-xs text-slate-500 mt-0.5">0 itens confirmados na lista</p>
+            <h2 class="font-extrabold text-slate-900 text-sm sm:text-base mt-1 truncate">Soma dos Itens em Comprados</h2>
+            <p id="bought-total-count-detail" class="text-xs text-slate-500 mt-0.5 truncate">0 itens confirmados na lista</p>
           </div>
           <div class="text-right shrink-0">
             <span id="bought-fixed-total-amount" class="block font-extrabold text-xl sm:text-2xl text-emerald-700">R$ 0,00</span>
@@ -299,10 +300,10 @@
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
         <div class="flex items-center justify-between mb-2">
           <h2 class="font-extrabold text-slate-900 text-base">Progresso da Lista</h2>
-          <span id="bought-summary-badge" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-extrabold text-xs">0 concluídos</span>
+          <span id="bought-summary-badge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-extrabold text-xs">0% concluído</span>
         </div>
-        <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
-          <div id="bought-progress-bar" class="bg-brand-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        <div class="w-full bg-slate-100 h-3.5 rounded-full overflow-hidden border border-slate-200/80 p-0.5">
+          <div id="bought-progress-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #DC2626;"></div>
         </div>
         <p id="bought-summary-sub" class="text-xs text-slate-500 mt-2">Nenhum item confirmado até o momento.</p>
       </div>
@@ -318,7 +319,7 @@
       </div>
 
       <!-- Botão Flutuante de Ferramenta (Administrador) no Canto Inferior Direito -->
-      <button id="btn-toggle-bought-admin" type="button" title="Editar itens comprados (Admin)" aria-label="Editar itens comprados (Admin)" class="fixed bottom-6 right-5 z-30 w-13 h-13 p-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-xl border border-white/15 active:scale-95 transition flex items-center justify-center">
+      <button id="btn-toggle-bought-admin" type="button" title="Editar itens comprados (Admin)" aria-label="Editar itens comprados (Admin)" class="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-30 w-14 h-14 p-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-white/20 active:scale-95 transition flex items-center justify-center">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -423,7 +424,8 @@
       const OWNER_USER = "Sidney";
       const SHARED_PERMANENT_SESSION_ID = "REVEILLON_UNICA_V6";
       const EDIT_SECRET_CODE = ["x", "i", "n", "g", "l", "i", "n", "g"].join("");
-
+      const BOUGHT_MANUAL_RESET_KEY = `reveillon_bought_zeroed_v1_${SHARED_PERMANENT_SESSION_ID}`;
+      const BOUGHT_NEW_AUTO_SUM_SINCE_KEY = `reveillon_bought_autosum_since_${SHARED_PERMANENT_SESSION_ID}`;
       const USER_AVATARS = {
         Ana: "ana.jpg",
         Ander: "ander.jpg",
@@ -524,6 +526,8 @@
         selectedQuantities: {},
         draftPrices: {},
         isBoughtAdminUnlocked: false,
+        boughtZeroedApplied: false,
+        autoSumSinceTs: 0,
         lastSyncedHash: "",
         lastLocalMutationAt: 0,
         isCloudVerified: false,
@@ -838,6 +842,10 @@
         const itemsById = new Map(mergedItems.map((it) => [it.id, it]));
         const itemsByName = new Map(mergedItems.map((it) => [it.name.trim().toLowerCase(), it]));
 
+        const zeroedFlag = Boolean(raw.boughtZeroed || safeGetStorage(BOUGHT_MANUAL_RESET_KEY) === "1");
+        const rawAutoSince = Number(raw.autoSumSinceTs || safeGetStorage(BOUGHT_NEW_AUTO_SUM_SINCE_KEY) || 0);
+        const autoSumSinceTs = zeroedFlag ? (rawAutoSince || Date.now()) : 0;
+
         const reservations = Array.isArray(raw.reservations)
           ? raw.reservations
               .filter((r) => r && r.itemId && Number(r.qty) > 0)
@@ -853,15 +861,25 @@
               }))
           : [];
 
+        // A soma de Comprados é totalmente independente de A Comprar e Carrinho:
+        // Quando zerada para inserção manual do admin, itens anteriores ao corte ficam em R$ 0,00
+        // até o admin alterar manualmente; novos itens comprados após o corte já entram somando automaticamente.
         const boughtHistory = Array.isArray(raw.boughtHistory)
           ? raw.boughtHistory
               .filter((h) => h && h.itemName && Number(h.qty) > 0)
               .map((h) => {
                 const qty = Math.max(1, Number(h.qty) || 1);
                 const linkedItem = (h.itemId && itemsById.get(h.itemId)) || itemsByName.get(String(h.itemName).trim().toLowerCase());
-                const itemUnitPrice = linkedItem ? (Math.max(0, Number(linkedItem.unitPrice) || 0)) : 0;
-                const entryUnitPrice = Math.max(0, Number(h.unitPrice) || 0);
-                const unitPrice = entryUnitPrice > 0 ? entryUnitPrice : itemUnitPrice;
+                const boughtAt = Number(h.boughtAt) || Date.now();
+                const isNewAutoPurchase = Boolean(h.autoSummed) || (zeroedFlag && boughtAt >= autoSumSinceTs);
+
+                let unitPrice = 0;
+                if (!zeroedFlag || isNewAutoPurchase || Boolean(h.adminEdited)) {
+                  const entryUnitPrice = Math.max(0, Number(h.unitPrice) || 0);
+                  const fallbackItemPrice = !zeroedFlag && linkedItem ? Math.max(0, Number(linkedItem.unitPrice) || 0) : 0;
+                  unitPrice = entryUnitPrice > 0 ? entryUnitPrice : fallbackItemPrice;
+                }
+
                 const totalPrice = Math.round(unitPrice * qty * 100) / 100;
                 return {
                   id: h.id || `bought_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -872,7 +890,9 @@
                   unitPrice,
                   totalPrice,
                   buyerName: h.buyerName || "Participante",
-                  boughtAt: Number(h.boughtAt) || Date.now()
+                  boughtAt,
+                  autoSummed: isNewAutoPurchase,
+                  adminEdited: Boolean(h.adminEdited)
                 };
               })
           : [];
@@ -882,6 +902,8 @@
           items: mergedItems,
           reservations,
           boughtHistory,
+          boughtZeroed: zeroedFlag,
+          autoSumSinceTs,
           updatedAt: Number(raw.updatedAt) || 0
         };
       }
@@ -927,12 +949,12 @@
               totalPrice: Math.round(unitPrice * qty * 100) / 100
             });
           } else {
-            const preferred = (Number(entry.boughtAt) || 0) >= (Number(existing.boughtAt) || 0) ? entry : existing;
+            const preferred = (Number(entry.adminEdited) ? 1 : 0) !== (Number(existing.adminEdited) ? 1 : 0)
+              ? (entry.adminEdited ? entry : existing)
+              : ((Number(entry.boughtAt) || 0) >= (Number(existing.boughtAt) || 0) ? entry : existing);
             const fallback = preferred === entry ? existing : entry;
             const qty = Math.max(1, Number(preferred.qty ?? fallback.qty) || 1);
-            const unitPrice = (Number(preferred.unitPrice) || 0) > 0
-              ? Number(preferred.unitPrice)
-              : Math.max(0, Number(fallback.unitPrice) || 0);
+            const unitPrice = Math.max(0, Number(preferred.unitPrice ?? fallback.unitPrice) || 0);
             const totalPrice = Math.round(unitPrice * qty * 100) / 100;
             historyMap.set(entry.id, {
               ...fallback,
@@ -968,6 +990,8 @@
           items: Array.from(itemMap.values()),
           reservations: mergedReservations,
           boughtHistory: mergedHistory,
+          boughtZeroed: Boolean(local.boughtZeroed || remote.boughtZeroed),
+          autoSumSinceTs: Math.max(Number(local.autoSumSinceTs) || 0, Number(remote.autoSumSinceTs) || 0),
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         }, state.sessionId);
       }
@@ -1184,6 +1208,14 @@
         state.items = normalized.items;
         state.reservations = normalized.reservations;
         state.boughtHistory = normalized.boughtHistory;
+        state.boughtZeroedApplied = Boolean(normalized.boughtZeroed);
+        state.autoSumSinceTs = Number(normalized.autoSumSinceTs) || 0;
+        if (state.boughtZeroedApplied) {
+          safeSetStorage(BOUGHT_MANUAL_RESET_KEY, "1");
+          if (state.autoSumSinceTs > 0) {
+            safeSetStorage(BOUGHT_NEW_AUTO_SUM_SINCE_KEY, String(state.autoSumSinceTs));
+          }
+        }
         renderAll();
       }
 
@@ -1307,9 +1339,19 @@
           percent: rawPercent,
           formatted,
           barWidth,
+          color: getProgressSolidColor(rawPercent),
           boughtUnits: effectiveBoughtUnits,
           totalUnits
         };
+      }
+
+      function getProgressSolidColor(percent) {
+        const clamped = Math.max(0, Math.min(100, Number(percent) || 0)) / 100;
+        // Interpola suavemente em HSL do vermelho (0°) -> amarelo/âmbar (48°) -> verde (142°)
+        const hue = Math.round(clamped * 142);
+        const saturation = 82;
+        const lightness = clamped < 0.5 ? 46 : 40;
+        return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
       }
 
       // =========================================================================
@@ -1480,7 +1522,9 @@
             unitPrice,
             totalPrice: Math.round(unitPrice * buyQty * 100) / 100,
             buyerName: state.userName || res.participantName || "Participante",
-            boughtAt: now
+            boughtAt: now,
+            autoSummed: true,
+            adminEdited: false
           });
           confirmedCount += 1;
         });
@@ -1897,23 +1941,22 @@
 
         const progress = calculateRealProgress();
         if (summaryBadge) summaryBadge.textContent = `${progress.formatted} concluído`;
-        if (progressBar) progressBar.style.width = progress.barWidth;
+        if (progressBar) {
+          progressBar.style.width = progress.barWidth;
+          progressBar.style.backgroundColor = progress.color;
+        }
 
-        const itemsById = new Map(state.items.map((it) => [it.id, it]));
-        const itemsByName = new Map(state.items.map((it) => [String(it.name).trim().toLowerCase(), it]));
-
+        // Soma totalmente independente de "A Comprar" e "Meu Carrinho":
+        // calcula diretamente da quantidade e do valor unitário de cada entrada em boughtHistory.
         const enrichedEntries = state.boughtHistory.map((entry) => {
           const qty = Math.max(1, Number(entry.qty) || 1);
-          const linkedItem = (entry.itemId && itemsById.get(entry.itemId)) || itemsByName.get(String(entry.itemName || "").trim().toLowerCase());
-          const itemUnitPrice = linkedItem ? Math.max(0, Number(linkedItem.unitPrice) || 0) : 0;
-          const entryUnitPrice = Math.max(0, Number(entry.unitPrice) || 0);
-          const resolvedUnitPrice = entryUnitPrice > 0 ? entryUnitPrice : itemUnitPrice;
-          const resolvedTotalPrice = Math.round(resolvedUnitPrice * qty * 100) / 100;
+          const unitPrice = Math.max(0, Number(entry.unitPrice) || 0);
+          const totalPrice = Math.round(unitPrice * qty * 100) / 100;
           return {
             ...entry,
             qty,
-            unitPrice: resolvedUnitPrice,
-            totalPrice: resolvedTotalPrice
+            unitPrice,
+            totalPrice
           };
         });
 
@@ -1945,7 +1988,7 @@
         const adminBannerHtml = state.isBoughtAdminUnlocked ? `
           <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-amber-950">
             <div class="text-xs sm:text-sm font-bold">
-              Modo Administrador Ativo: edite os campos abaixo e clique em <strong>Salvar</strong> em cada item alterado.
+              Modo Administrador Ativo: insira ou altere valores, quantidades, comprador ou data/horário e clique em <strong>Salvar Alterações</strong>.
             </div>
             <button type="button" id="btn-close-bought-admin" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-extrabold hover:bg-amber-700 shrink-0">
               Sair
@@ -1965,7 +2008,7 @@
           if (!state.isBoughtAdminUnlocked) {
             return `
               <article class="bg-white rounded-2xl p-3.5 border border-emerald-200/80 shadow-sm flex items-center justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
+                <div class="flex items-start gap-2.5 sm:gap-3 min-w-0">
                   <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-extrabold shrink-0 mt-0.5">✓</div>
                   <div class="min-w-0">
                     <h3 class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(entry.itemName)}</h3>
@@ -1980,7 +2023,7 @@
                   </div>
                 </div>
                 <div class="text-right shrink-0">
-                  <span class="block font-extrabold text-sm ${Number(entry.totalPrice) > 0 ? "text-emerald-700" : "text-slate-400"}">${formatCurrencyBRL(entry.totalPrice)}</span>
+                  <span class="block font-extrabold text-sm sm:text-base ${Number(entry.totalPrice) > 0 ? "text-emerald-700" : "text-slate-400"}">${formatCurrencyBRL(entry.totalPrice)}</span>
                   <span class="block text-[10px] text-slate-400">${formatCurrencyBRL(entry.unitPrice)}/un</span>
                 </div>
               </article>
@@ -2003,24 +2046,24 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Quem comprou</label>
-                  <select data-field="buyerName" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900">
+                  <select data-field="buyerName" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900">
                     ${buyerOptions}
                   </select>
                 </div>
 
                 <div>
                   <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Data e Horário</label>
-                  <input type="datetime-local" data-field="boughtAt" value="${escapeHtml(toDatetimeLocalValue(entry.boughtAt))}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  <input type="datetime-local" data-field="boughtAt" value="${escapeHtml(toDatetimeLocalValue(entry.boughtAt))}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
                 </div>
 
                 <div>
                   <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Quantidade (${escapeHtml(entry.unit)})</label>
-                  <input type="number" min="1" step="1" data-field="qty" value="${Number(entry.qty) || 1}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  <input type="number" min="1" step="1" data-field="qty" value="${Number(entry.qty) || 1}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
                 </div>
 
                 <div>
                   <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Valor Unitário (R$)</label>
-                  <input type="text" inputmode="decimal" data-field="unitPrice" value="${formatInputCurrency(entry.unitPrice)}" placeholder="0,00" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  <input type="text" inputmode="decimal" data-field="unitPrice" value="${formatInputCurrency(entry.unitPrice)}" placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
                 </div>
               </div>
 
@@ -2028,7 +2071,7 @@
                 <span class="text-xs font-bold text-slate-600">
                   Total recalculado: <strong data-admin-total-preview class="text-emerald-700 text-sm">${formatCurrencyBRL(entry.totalPrice)}</strong>
                 </span>
-                <button type="button" data-save-entry="${escapeHtml(entry.id)}" class="btn-admin-save-entry px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
+                <button type="button" data-save-entry="${escapeHtml(entry.id)}" class="btn-admin-save-entry px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
                   Salvar Alterações
                 </button>
               </div>
@@ -2070,34 +2113,17 @@
               const targetEntry = snapshot.boughtHistory.find((h) => h.id === entryId);
               if (!targetEntry) return;
 
-              const oldQty = Number(targetEntry.qty) || 1;
-              const qtyDiff = newQty - oldQty;
-
               targetEntry.buyerName = buyerName;
               targetEntry.boughtAt = fromDatetimeLocalValue(boughtAtStr, targetEntry.boughtAt);
               targetEntry.qty = newQty;
               targetEntry.unitPrice = newUnitPrice;
               targetEntry.totalPrice = Math.round(newUnitPrice * newQty * 100) / 100;
-
-              if (targetEntry.itemId) {
-                const linkedItem = snapshot.items.find((it) => it.id === targetEntry.itemId);
-                if (linkedItem) {
-                  if (newUnitPrice > 0) linkedItem.unitPrice = newUnitPrice;
-                  if (qtyDiff !== 0) {
-                    const adjustedRemaining = Math.max(0, (Number(linkedItem.remainingQty) || 0) - qtyDiff);
-                    linkedItem.remainingQty = adjustedRemaining;
-                    if (adjustedRemaining > linkedItem.initialQty) {
-                      linkedItem.initialQty = adjustedRemaining;
-                    }
-                  }
-                  linkedItem.updatedAt = Date.now();
-                }
-              }
+              targetEntry.adminEdited = true;
 
               snapshot.boughtHistory.sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
               snapshot.updatedAt = Date.now();
               writeLocalSessionPayload(snapshot, state.sessionId, true);
-              showToast(`Alterações de "${targetEntry.itemName}" salvas com sucesso!`, "success");
+              showToast(`Alterações de "${targetEntry.itemName}" salvas na lista Comprados!`, "success");
             });
           });
 
@@ -2111,21 +2137,10 @@
 
               const ok = await openCustomModal({
                 title: "Excluir item comprado?",
-                message: `Deseja remover "${entry.itemName}" (${formatQuantityWithUnit(entry.qty, entry.unit)}) do histórico e devolver o saldo para A Comprar?`,
-                confirmText: "Excluir e Devolver Saldo"
+                message: `Deseja remover "${entry.itemName}" (${formatQuantityWithUnit(entry.qty, entry.unit)}) do histórico?`,
+                confirmText: "Excluir Registro"
               });
               if (!ok) return;
-
-              if (entry.itemId) {
-                const linkedItem = snapshot.items.find((it) => it.id === entry.itemId);
-                if (linkedItem) {
-                  linkedItem.remainingQty = Math.min(
-                    Math.max(linkedItem.initialQty, (Number(linkedItem.remainingQty) || 0) + (Number(entry.qty) || 0)),
-                    (Number(linkedItem.remainingQty) || 0) + (Number(entry.qty) || 0)
-                  );
-                  linkedItem.updatedAt = Date.now();
-                }
-              }
 
               snapshot.boughtHistory.splice(idx, 1);
               snapshot.updatedAt = Date.now();
@@ -2181,7 +2196,10 @@
 
         const progress = calculateRealProgress();
         if (progressText) progressText.textContent = `${progress.formatted} concluído`;
-        if (progressBar) progressBar.style.width = progress.barWidth;
+        if (progressBar) {
+          progressBar.style.width = progress.barWidth;
+          progressBar.style.backgroundColor = progress.color;
+        }
       }
 
       function renderAll() {
@@ -2326,24 +2344,48 @@
         if (urlHashPayload && hasRealActivity(urlHashPayload)) {
           initialPayload = urlHashPayload;
         }
-        writeLocalSessionPayload(initialPayload, state.sessionId, false);
+
+        // Zera uma única vez os valores atuais de Comprados para inserção manual do admin,
+        // mantendo as novas compras a partir deste ponto somando automaticamente.
+        let needsInitialZeroSync = false;
+        if (!initialPayload.boughtZeroed && safeGetStorage(BOUGHT_MANUAL_RESET_KEY) !== "1") {
+          const resetTimestamp = Date.now();
+          initialPayload = {
+            ...initialPayload,
+            boughtZeroed: true,
+            autoSumSinceTs: resetTimestamp,
+            boughtHistory: (initialPayload.boughtHistory || []).map((h) => ({
+              ...h,
+              unitPrice: 0,
+              totalPrice: 0,
+              autoSummed: false,
+              adminEdited: false
+            })),
+            updatedAt: resetTimestamp
+          };
+          safeSetStorage(BOUGHT_MANUAL_RESET_KEY, "1");
+          safeSetStorage(BOUGHT_NEW_AUTO_SUM_SINCE_KEY, String(resetTimestamp));
+          needsInitialZeroSync = true;
+        }
+
+        writeLocalSessionPayload(initialPayload, state.sessionId, needsInitialZeroSync);
 
         // 4. Sincroniza com a nuvem em segundo plano
         updateConnectionStatus("syncing", "Sincronizando...");
         try {
           const cloudPayload = await fetchCloudSessionPayload(state.sessionId);
-          if (urlHashPayload && hasRealActivity(urlHashPayload)) {
+          if (needsInitialZeroSync) {
+            const mergedAfterReset = cloudPayload
+              ? mergeSessionPayloads(initialPayload, cloudPayload)
+              : initialPayload;
+            writeLocalSessionPayload(mergedAfterReset, state.sessionId, true);
+            updateConnectionStatus("online", "Sincronizado");
+          } else if (urlHashPayload && hasRealActivity(urlHashPayload)) {
             writeLocalSessionPayload(urlHashPayload, state.sessionId, true);
             updateConnectionStatus("online", "Sincronizado");
           } else if (cloudPayload) {
             const merged = mergeSessionPayloads(initialPayload, cloudPayload);
-            const cloudMissingPrices = cloudPayload.boughtHistory.some(
-              (h) => (Number(h.totalPrice) || 0) <= 0
-            ) && merged.boughtHistory.some((h) => (Number(h.totalPrice) || 0) > 0);
-            const shouldPushToCloud =
-              (hasRealActivity(initialPayload) && !hasRealActivity(cloudPayload)) ||
-              cloudMissingPrices;
-            writeLocalSessionPayload(merged, state.sessionId, shouldPushToCloud);
+            writeLocalSessionPayload(merged, state.sessionId, false);
             updateConnectionStatus("online", "Sincronizado");
           } else {
             if (hasRealActivity(initialPayload)) {
