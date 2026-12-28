@@ -784,6 +784,8 @@
           items,
           reservations: [],
           boughtHistory: [],
+          deletedItemIds: [],
+          deletedBoughtIds: [],
           updatedAt: 0
         };
       }
@@ -801,35 +803,44 @@
         const base = createDefaultSessionPayload(sessionId);
         if (!raw || typeof raw !== "object") return base;
 
+        const deletedItemIds = Array.isArray(raw.deletedItemIds) ? Array.from(new Set(raw.deletedItemIds.filter(Boolean))) : [];
+        const deletedBoughtIds = Array.isArray(raw.deletedBoughtIds) ? Array.from(new Set(raw.deletedBoughtIds.filter(Boolean))) : [];
+        const deletedItemSet = new Set(deletedItemIds);
+        const deletedBoughtSet = new Set(deletedBoughtIds);
+
         const rawItems = Array.isArray(raw.items) ? raw.items : [];
         const byId = new Map();
         const byName = new Map();
 
         rawItems.forEach((it) => {
           if (!it || !it.name) return;
+          if (it.id && deletedItemSet.has(it.id)) return;
           if (it.id) byId.set(it.id, it);
           byName.set(String(it.name).trim().toLowerCase(), it);
         });
 
-        const mergedItems = base.items.map((defItem) => {
-          const found = byId.get(defItem.id) || byName.get(defItem.name.trim().toLowerCase());
-          if (!found) return defItem;
-          const initialQty = Math.max(1, Number(found.initialQty) || defItem.initialQty);
-          const remainingQty = Math.max(0, Math.min(initialQty, Number(found.remainingQty ?? initialQty)));
-          return {
-            ...defItem,
-            initialQty,
-            remainingQty,
-            unitPrice: Math.max(0, Number(found.unitPrice) || 0),
-            updatedAt: Number(found.updatedAt) || 0
-          };
-        });
+        const mergedItems = base.items
+          .filter((defItem) => !deletedItemSet.has(defItem.id))
+          .map((defItem) => {
+            const found = byId.get(defItem.id) || byName.get(defItem.name.trim().toLowerCase());
+            if (!found) return defItem;
+            const initialQty = Math.max(1, Number(found.initialQty) || defItem.initialQty);
+            const remainingQty = Math.max(0, Math.min(initialQty, Number(found.remainingQty ?? initialQty)));
+            return {
+              ...defItem,
+              initialQty,
+              remainingQty,
+              unitPrice: Math.max(0, Number(found.unitPrice) || 0),
+              updatedAt: Number(found.updatedAt) || 0
+            };
+          });
 
         const existingIds = new Set(mergedItems.map((i) => i.id));
         const existingNames = new Set(mergedItems.map((i) => i.name.trim().toLowerCase()));
 
         rawItems.forEach((it) => {
           if (!it || !it.name) return;
+          if (it.id && deletedItemSet.has(it.id)) return;
           const normName = String(it.name).trim().toLowerCase();
           if (!existingIds.has(it.id) && !existingNames.has(normName)) {
             const initialQty = Math.max(1, Number(it.initialQty) || 1);
@@ -858,7 +869,7 @@
 
         const reservations = Array.isArray(raw.reservations)
           ? raw.reservations
-              .filter((r) => r && r.itemId && Number(r.qty) > 0)
+              .filter((r) => r && r.itemId && !deletedItemSet.has(r.itemId) && Number(r.qty) > 0)
               .map((r) => ({
                 id: r.id || `res_${r.itemId}_${r.participantKey || "anon"}`,
                 itemId: r.itemId,
@@ -876,7 +887,7 @@
         // até o admin alterar manualmente; novos itens comprados após o corte já entram somando automaticamente.
         const boughtHistory = Array.isArray(raw.boughtHistory)
           ? raw.boughtHistory
-              .filter((h) => h && h.itemName && Number(h.qty) > 0)
+              .filter((h) => h && h.itemName && !deletedBoughtSet.has(h.id) && Number(h.qty) > 0)
               .map((h) => {
                 const qty = Math.max(1, Number(h.qty) || 1);
                 const linkedItem = (h.itemId && itemsById.get(h.itemId)) || itemsByName.get(String(h.itemName).trim().toLowerCase());
@@ -912,6 +923,8 @@
           items: mergedItems,
           reservations,
           boughtHistory,
+          deletedItemIds,
+          deletedBoughtIds,
           boughtZeroed: zeroedFlag,
           autoSumSinceTs,
           updatedAt: Number(raw.updatedAt) || 0
@@ -922,13 +935,21 @@
         const local = normalizeSessionPayload(localRaw, state.sessionId);
         const remote = normalizeSessionPayload(remoteRaw, state.sessionId);
 
+        const deletedItemIds = Array.from(new Set([...(local.deletedItemIds || []), ...(remote.deletedItemIds || [])]));
+        const deletedBoughtIds = Array.from(new Set([...(local.deletedBoughtIds || []), ...(remote.deletedBoughtIds || [])]));
+        const deletedItemSet = new Set(deletedItemIds);
+        const deletedBoughtSet = new Set(deletedBoughtIds);
+
         if (!hasRealActivity(remote)) return local;
         if (!hasRealActivity(local)) return remote;
 
         const itemMap = new Map();
-        local.items.forEach((it) => itemMap.set(it.id, { ...it }));
+        local.items.forEach((it) => {
+          if (!deletedItemSet.has(it.id)) itemMap.set(it.id, { ...it });
+        });
 
         remote.items.forEach((rIt) => {
+          if (deletedItemSet.has(rIt.id)) return;
           const lIt = itemMap.get(rIt.id);
           if (!lIt) {
             itemMap.set(rIt.id, { ...rIt });
@@ -947,7 +968,7 @@
 
         const historyMap = new Map();
         [...local.boughtHistory, ...remote.boughtHistory].forEach((entry) => {
-          if (!entry || !entry.id) return;
+          if (!entry || !entry.id || deletedBoughtSet.has(entry.id)) return;
           const existing = historyMap.get(entry.id);
           if (!existing) {
             const qty = Math.max(1, Number(entry.qty) || 1);
@@ -992,7 +1013,7 @@
 
         const mergedReservations = Array.from(resMap.values()).filter((r) => {
           const item = itemMap.get(r.itemId);
-          return item && Number(item.remainingQty) > 0 && Number(r.qty) > 0;
+          return item && !deletedItemSet.has(r.itemId) && Number(item.remainingQty) > 0 && Number(r.qty) > 0;
         });
 
         return normalizeSessionPayload({
@@ -1000,6 +1021,8 @@
           items: Array.from(itemMap.values()),
           reservations: mergedReservations,
           boughtHistory: mergedHistory,
+          deletedItemIds,
+          deletedBoughtIds,
           boughtZeroed: Boolean(local.boughtZeroed || remote.boughtZeroed),
           autoSumSinceTs: Math.max(Number(local.autoSumSinceTs) || 0, Number(remote.autoSumSinceTs) || 0),
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
@@ -1921,9 +1944,10 @@
 
               snapshot.items.splice(idx, 1);
               snapshot.reservations = snapshot.reservations.filter((r) => r.itemId !== itemId);
+              snapshot.deletedItemIds = Array.from(new Set([...(snapshot.deletedItemIds || []), itemId]));
               snapshot.updatedAt = Date.now();
               writeLocalSessionPayload(snapshot, state.sessionId, true);
-              showToast(`Item "${target.name}" excluído da lista A Comprar.`, "info");
+              showToast(`Item "${target.name}" excluído definitivamente da lista A Comprar.`, "info");
             });
           });
           return;
@@ -2301,9 +2325,10 @@
               if (!ok) return;
 
               snapshot.boughtHistory.splice(idx, 1);
+              snapshot.deletedBoughtIds = Array.from(new Set([...(snapshot.deletedBoughtIds || []), entryId]));
               snapshot.updatedAt = Date.now();
               writeLocalSessionPayload(snapshot, state.sessionId, true);
-              showToast(`Registro de "${entry.itemName}" excluído.`, "info");
+              showToast(`Registro de "${entry.itemName}" excluído definitivamente.`, "info");
             });
           });
         }
