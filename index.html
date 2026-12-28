@@ -507,7 +507,6 @@
         { name: "Pão de cahorro-quente", unit: "unidade", qty: 20 },
         { name: "Pão de hamburguer", unit: "unidade", qty: 20 },
         { name: "Pão fatiado", unit: "pacote", qty: 12 },
-        { name: "Pão francês", unit: "unidade", qty: 20 },
         { name: "Papel higiênico", unit: "pacote", qty: 1 },
         { name: "Peito de frango", unit: "kg", qty: 3 },
         { name: "Presunto", unit: "fatia", qty: 20 },
@@ -519,42 +518,25 @@
         { name: "Vina", unit: "pacote grande", qty: 1 }
       ];
 
-      // =========================================================================
-      // 2. ESTADO GLOBAL E UTILITÁRIOS DE ARMAZENAMENTO SEGURO
-      // =========================================================================
-      const state = {
-        sessionId: SHARED_PERMANENT_SESSION_ID,
-        userName: "",
-        userId: "",
-        activeTab: "todo",
-        searchQuery: "",
-        items: [],
-        reservations: [],
-        boughtHistory: [],
-        selectedQuantities: {},
-        draftPrices: {},
-        isTodoAdminUnlocked: false,
-        isBoughtAdminUnlocked: false,
-        boughtZeroedApplied: false,
-        autoSumSinceTs: 0,
-        lastSyncedHash: "",
-        lastLocalMutationAt: 0,
-        isCloudVerified: false,
-        cloudWriteQueue: Promise.resolve(),
-        broadcastChannel: null,
-        pollTimer: null
-      };
+      // Itens removidos permanentemente da lista
+      const PERMANENTLY_EXCLUDED_NAMES = new Set([
+        "pão francês",
+        "pao frances",
+        "palito de dente",
+        "ovos (30un)",
+        "papel toalha"
+      ]);
+      const PERMANENTLY_EXCLUDED_IDS = new Set([
+        "item_31_pao_frances",
+        "custom_1798480728140_tj99b",
+        "custom_1798482023178_z3aoz",
+        "custom_1798480789964_2ac56"
+      ]);
 
-      const memoryStorageFallback = {};
-
-      function safeGetStorage(key) {
-        try {
-          const val = window.localStorage.getItem(key);
-          if (val !== null) return val;
-        } catch (_) {}
-        return Object.prototype.hasOwnProperty.call(memoryStorageFallback, key)
-          ? memoryStorageFallback[key]
-          : null;
+      function isPermanentlyExcludedItem(itemOrId, maybeName = "") {
+        const id = typeof itemOrId === "string" ? itemOrId : (itemOrId?.id || itemOrId?.itemId || "");
+        const name = String(typeof itemOrId === "string" ? maybeName : (itemOrId?.name || itemOrId?.itemName || "")).trim().toLowerCase();
+        return PERMANENTLY_EXCLUDED_IDS.has(id) || PERMANENTLY_EXCLUDED_NAMES.has(name);
       }
 
       function safeSetStorage(key, value) {
@@ -803,7 +785,10 @@
         const base = createDefaultSessionPayload(sessionId);
         if (!raw || typeof raw !== "object") return base;
 
-        const deletedItemIds = Array.isArray(raw.deletedItemIds) ? Array.from(new Set(raw.deletedItemIds.filter(Boolean))) : [];
+        const deletedItemIds = Array.from(new Set([
+          ...(Array.isArray(raw.deletedItemIds) ? raw.deletedItemIds.filter(Boolean) : []),
+          ...PERMANENTLY_EXCLUDED_IDS
+        ]));
         const deletedBoughtIds = Array.isArray(raw.deletedBoughtIds) ? Array.from(new Set(raw.deletedBoughtIds.filter(Boolean))) : [];
         const deletedItemSet = new Set(deletedItemIds);
         const deletedBoughtSet = new Set(deletedBoughtIds);
@@ -814,13 +799,14 @@
 
         rawItems.forEach((it) => {
           if (!it || !it.name) return;
+          if (isPermanentlyExcludedItem(it)) return;
           if (it.id && deletedItemSet.has(it.id)) return;
           if (it.id) byId.set(it.id, it);
           byName.set(String(it.name).trim().toLowerCase(), it);
         });
 
         const mergedItems = base.items
-          .filter((defItem) => !deletedItemSet.has(defItem.id))
+          .filter((defItem) => !deletedItemSet.has(defItem.id) && !isPermanentlyExcludedItem(defItem))
           .map((defItem) => {
             const found = byId.get(defItem.id) || byName.get(defItem.name.trim().toLowerCase());
             if (!found) return defItem;
@@ -840,6 +826,7 @@
 
         rawItems.forEach((it) => {
           if (!it || !it.name) return;
+          if (isPermanentlyExcludedItem(it)) return;
           if (it.id && deletedItemSet.has(it.id)) return;
           const normName = String(it.name).trim().toLowerCase();
           if (!existingIds.has(it.id) && !existingNames.has(normName)) {
@@ -869,7 +856,7 @@
 
         const reservations = Array.isArray(raw.reservations)
           ? raw.reservations
-              .filter((r) => r && r.itemId && !deletedItemSet.has(r.itemId) && Number(r.qty) > 0)
+              .filter((r) => r && r.itemId && !deletedItemSet.has(r.itemId) && !isPermanentlyExcludedItem(r.itemId, r.itemName) && Number(r.qty) > 0)
               .map((r) => ({
                 id: r.id || `res_${r.itemId}_${r.participantKey || "anon"}`,
                 itemId: r.itemId,
