@@ -223,6 +223,14 @@
         <h3 id="todo-empty-title" class="font-extrabold text-slate-900 text-lg">Tudo comprado!</h3>
         <p id="todo-empty-desc" class="text-sm text-slate-500 mt-1">Todos os itens da lista já foram confirmados.</p>
       </div>
+
+      <!-- Botão Flutuante de Ferramenta (Administrador) no Canto Inferior Direito -->
+      <button id="btn-toggle-todo-admin" type="button" title="Editar itens a comprar (Admin)" aria-label="Editar itens a comprar (Admin)" class="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-30 w-14 h-14 p-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-white/20 active:scale-95 transition flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
     </section>
 
     <!-- ================= ABA 2: MEU CARRINHO ================= -->
@@ -525,6 +533,7 @@
         boughtHistory: [],
         selectedQuantities: {},
         draftPrices: {},
+        isTodoAdminUnlocked: false,
         isBoughtAdminUnlocked: false,
         boughtZeroedApplied: false,
         autoSumSinceTs: 0,
@@ -1679,8 +1688,19 @@
         const emptyTitle = document.getElementById("todo-empty-title");
         const emptyDesc = document.getElementById("todo-empty-desc");
         const loadingEl = document.getElementById("loading-state");
+        const todoAdminBtn = document.getElementById("btn-toggle-todo-admin");
         if (loadingEl) loadingEl.classList.add("hidden");
         if (!container) return;
+
+        if (todoAdminBtn) {
+          if (state.isTodoAdminUnlocked) {
+            todoAdminBtn.classList.remove("bg-slate-900", "hover:bg-slate-800");
+            todoAdminBtn.classList.add("bg-amber-600", "hover:bg-amber-700");
+          } else {
+            todoAdminBtn.classList.add("bg-slate-900", "hover:bg-slate-800");
+            todoAdminBtn.classList.remove("bg-amber-600", "hover:bg-amber-700");
+          }
+        }
 
         const query = state.searchQuery.trim().toLowerCase();
         const pendingItems = state.items
@@ -1706,7 +1726,64 @@
 
         emptyState?.classList.add("hidden");
 
-        container.innerHTML = filtered.map((item) => {
+        const todoAdminBannerHtml = state.isTodoAdminUnlocked ? `
+          <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-amber-950">
+            <div class="text-xs sm:text-sm font-bold">
+              Modo Administrador Ativo (A Comprar): altere nome, unidade, quantidade restante ou valor e clique em <strong>Salvar Alterações</strong>. Os itens já comprados não serão alterados.
+            </div>
+            <button type="button" id="btn-close-todo-admin" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-extrabold hover:bg-amber-700 shrink-0">
+              Sair
+            </button>
+          </div>
+        ` : "";
+
+        container.innerHTML = todoAdminBannerHtml + filtered.map((item) => {
+          if (state.isTodoAdminUnlocked) {
+            return `
+              <article data-admin-todo-id="${escapeHtml(item.id)}" class="bg-white rounded-2xl p-4 border-2 border-amber-400 shadow-sm space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">Editando Item Pendente</span>
+                  <button type="button" data-delete-todo="${escapeHtml(item.id)}" class="btn-admin-delete-todo px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-extrabold transition">
+                    Excluir
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Nome do Item</label>
+                    <input type="text" data-field="name" value="${escapeHtml(item.name)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Unidade</label>
+                    <input type="text" data-field="unit" value="${escapeHtml(item.unit)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Valor Unitário (R$)</label>
+                    <input type="text" inputmode="decimal" data-field="unitPrice" value="${formatInputCurrency(item.unitPrice)}" placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Quantidade Restante</label>
+                    <input type="number" min="1" step="1" data-field="remainingQty" value="${Number(item.remainingQty) || 1}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Quantidade Total Inicial</label>
+                    <input type="number" min="1" step="1" data-field="initialQty" value="${Number(item.initialQty) || 1}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900" />
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-end pt-2 border-t border-slate-100">
+                  <button type="button" data-save-todo="${escapeHtml(item.id)}" class="btn-admin-save-todo px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
+                    Salvar Alterações
+                  </button>
+                </div>
+              </article>
+            `;
+          }
+
           const totalReserved = getTotalReservedQty(item.id);
           const myReserved = getMyReservedQty(item.id);
           const available = getAvailableToSelectQty(item);
@@ -1784,6 +1861,73 @@
             </article>
           `;
         }).join("");
+
+        if (state.isTodoAdminUnlocked) {
+          document.getElementById("btn-close-todo-admin")?.addEventListener("click", () => {
+            state.isTodoAdminUnlocked = false;
+            renderTodoList();
+          });
+
+          container.querySelectorAll(".btn-admin-save-todo").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const itemId = btn.getAttribute("data-save-todo");
+              const card = container.querySelector(`[data-admin-todo-id="${itemId}"]`);
+              if (!card) return;
+
+              const newName = String(card.querySelector('[data-field="name"]')?.value || "").trim();
+              const newUnit = String(card.querySelector('[data-field="unit"]')?.value || "unidade").trim() || "unidade";
+              const newRemainingQty = Math.max(1, parseInt(card.querySelector('[data-field="remainingQty"]')?.value, 10) || 1);
+              const rawInitialQty = Math.max(1, parseInt(card.querySelector('[data-field="initialQty"]')?.value, 10) || newRemainingQty);
+              const newInitialQty = Math.max(newRemainingQty, rawInitialQty);
+              const newUnitPrice = parsePriceInput(card.querySelector('[data-field="unitPrice"]')?.value);
+
+              if (!newName) {
+                showToast("O nome do item não pode ficar vazio.", "warning");
+                return;
+              }
+
+              const snapshot = getCurrentStateSnapshot(state.sessionId);
+              const target = snapshot.items.find((it) => it.id === itemId);
+              if (!target) return;
+
+              target.name = newName;
+              target.unit = newUnit;
+              target.remainingQty = newRemainingQty;
+              target.initialQty = newInitialQty;
+              target.unitPrice = newUnitPrice;
+              target.updatedAt = Date.now();
+              state.draftPrices[itemId] = newUnitPrice;
+
+              snapshot.updatedAt = Date.now();
+              writeLocalSessionPayload(snapshot, state.sessionId, true);
+              showToast(`"${newName}" atualizado na lista A Comprar!`, "success");
+            });
+          });
+
+          container.querySelectorAll(".btn-admin-delete-todo").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const itemId = btn.getAttribute("data-delete-todo");
+              const snapshot = getCurrentStateSnapshot(state.sessionId);
+              const idx = snapshot.items.findIndex((it) => it.id === itemId);
+              if (idx < 0) return;
+              const target = snapshot.items[idx];
+
+              const ok = await openCustomModal({
+                title: "Excluir item pendente?",
+                message: `Deseja remover "${target.name}" da lista A Comprar? (Os itens já comprados não serão alterados.)`,
+                confirmText: "Excluir Item"
+              });
+              if (!ok) return;
+
+              snapshot.items.splice(idx, 1);
+              snapshot.reservations = snapshot.reservations.filter((r) => r.itemId !== itemId);
+              snapshot.updatedAt = Date.now();
+              writeLocalSessionPayload(snapshot, state.sessionId, true);
+              showToast(`Item "${target.name}" excluído da lista A Comprar.`, "info");
+            });
+          });
+          return;
+        }
 
         // Eventos de digitação em tempo real do preço unitário
         container.querySelectorAll(".input-todo-price").forEach((input) => {
@@ -2297,6 +2441,30 @@
         // Botão Confirmar Compra
         document.getElementById("btn-confirm-purchase")?.addEventListener("click", handleConfirmPurchase);
 
+        // Botão de Ferramenta na aba A Comprar (Admin)
+        const btnToggleTodoAdmin = document.getElementById("btn-toggle-todo-admin");
+        if (btnToggleTodoAdmin) {
+          btnToggleTodoAdmin.addEventListener("click", async () => {
+            if (state.isTodoAdminUnlocked) {
+              state.isTodoAdminUnlocked = false;
+              renderTodoList();
+              return;
+            }
+            const pwd = await openCustomModal({
+              title: "Edição de Administrador",
+              message: "Digite a senha de administração para entrar no modo Administrador:",
+              confirmText: "Liberar Edição",
+              showInput: true,
+              inputPlaceholder: "Senha...",
+              validateInput: (val) => val === EDIT_SECRET_CODE
+            });
+            if (!pwd) return;
+            state.isTodoAdminUnlocked = true;
+            renderTodoList();
+            showToast("Modo administrador liberado em A Comprar!", "success");
+          });
+        }
+
         // Botão de Ferramenta na aba Comprados (Admin)
         const btnToggleBoughtAdmin = document.getElementById("btn-toggle-bought-admin");
         if (btnToggleBoughtAdmin) {
@@ -2334,6 +2502,7 @@
           if (!pwd) return;
           const fresh = createDefaultSessionPayload(state.sessionId);
           fresh.updatedAt = Date.now();
+          state.isTodoAdminUnlocked = false;
           state.isBoughtAdminUnlocked = false;
           writeLocalSessionPayload(fresh, state.sessionId, true);
           showToast("Lista restaurada para os 41 itens originais!", "success");
@@ -2416,7 +2585,7 @@
           try {
             state.broadcastChannel = new BroadcastChannel(`reveillon_channel_${state.sessionId}`);
             state.broadcastChannel.onmessage = (event) => {
-              if (state.isBoughtAdminUnlocked) return;
+              if (state.isBoughtAdminUnlocked || state.isTodoAdminUnlocked) return;
               if (event.data && event.data.type === "SYNC_SESSION" && event.data.sessionId === state.sessionId) {
                 const current = getCurrentStateSnapshot(state.sessionId);
                 const merged = mergeSessionPayloads(current, event.data.payload);
@@ -2429,7 +2598,7 @@
         // 6. Polling periódico seguro (pausado enquanto o Modo Administrador está aberto)
         if (state.pollTimer) clearInterval(state.pollTimer);
         state.pollTimer = setInterval(async () => {
-          if (state.isBoughtAdminUnlocked) return;
+          if (state.isBoughtAdminUnlocked || state.isTodoAdminUnlocked) return;
           if ((Date.now() - (state.lastLocalMutationAt || 0)) < 12000) return;
           try {
             const latestLocal = getCurrentStateSnapshot(state.sessionId);
