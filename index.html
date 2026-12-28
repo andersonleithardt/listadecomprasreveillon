@@ -446,6 +446,44 @@
 
       const GITHUB_RAW_AVATAR_BASE = "https://raw.githubusercontent.com/andersonleithardt/listadecomprasreveillon/main/";
 
+      const memoryStorageFallback = {};
+
+      const state = {
+        sessionId: SHARED_PERMANENT_SESSION_ID,
+        userName: "",
+        userId: "",
+        activeTab: "todo",
+        searchQuery: "",
+        items: [],
+        reservations: [],
+        boughtHistory: [],
+        selectedQuantities: {},
+        draftPrices: {},
+        boughtZeroedApplied: false,
+        autoSumSinceTs: 0,
+        isTodoAdminUnlocked: false,
+        isBoughtAdminUnlocked: false,
+        isCloudVerified: false,
+        lastSyncedHash: "",
+        lastLocalMutationAt: 0,
+        cloudWriteQueue: Promise.resolve(),
+        broadcastChannel: null,
+        pollTimer: null
+      };
+
+      function safeGetStorage(key) {
+        if (Object.prototype.hasOwnProperty.call(memoryStorageFallback, key)) {
+          return memoryStorageFallback[key];
+        }
+        try {
+          const val = window.localStorage.getItem(key);
+          if (val !== null) memoryStorageFallback[key] = val;
+          return val;
+        } catch (_) {
+          return null;
+        }
+      }
+
       function getAvatarUrl(name) {
         return USER_AVATARS[name] || "";
       }
